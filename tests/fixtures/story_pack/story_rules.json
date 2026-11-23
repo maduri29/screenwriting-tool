@@ -1,0 +1,110 @@
+{
+  "action_mention_characters": [
+    "LEO",
+    "MAYA",
+    "BARNEY",
+    "WATCHMAN"
+  ],
+  "solo_drive_home_driver": "LEO",
+  "name_gender_hints": {
+    "female": [
+      "MAYA",
+      "IRIS",
+      "NINA",
+      "RUTH"
+    ],
+    "male": [
+      "LEO",
+      "VICTOR",
+      "BARNEY"
+    ]
+  },
+  "street_keywords": [
+    "noodle cart"
+  ],
+  "costume_text": {
+    "street": {
+      "female": "harbor street layers: rain jacket, knit dress, ankle boots",
+      "male": "harbor street layers: wool overshirt, jeans, work boots"
+    }
+  },
+  "day_arcs": [
+    {
+      "id": "harbor_day",
+      "sequence_ids": [
+        "seq_2_harbor_market_day",
+        "seq_3_room_night"
+      ],
+      "compact": {
+        "char_leo": "navy peacoat over grey henley, grey jeans \u2014 NOT a suit"
+      },
+      "kits": {
+        "char_leo": {
+          "base": "navy peacoat over grey henley, grey jeans",
+          "accessories": "brass wristwatch",
+          "layers": {
+            "market_day": "coat open in the sun",
+            "pier_night": "coat buttoned against the wind"
+          }
+        }
+      },
+      "layer_rules": [
+        {
+          "layer": "pier_night",
+          "sequence_id_contains": [
+            "room_night"
+          ],
+          "tod_any": [
+            "NIGHT"
+          ],
+          "text_words": [
+            "pier"
+          ]
+        },
+        {
+          "layer": "market_day",
+          "text_words": [
+            "market"
+          ]
+        }
+      ],
+      "night_layer": "pier_night",
+      "day_layer": "market_day",
+      "look_feel_by_layer": {
+        "market_day": "salt-haze harbor market daylight, soft grain",
+        "pier_night": "sodium-lit pier at night, wet boards, soft grain"
+      },
+      "stale_look_tokens": [
+        "salt-haze harbor"
+      ]
+    }
+  ],
+  "location_remaps": [
+    {
+      "sequence_id": "seq_3_room_night",
+      "location": {
+        "id": "loc_pier_road",
+        "canonical_name": "PIER ROAD",
+        "aliases": [
+          "PIER ROAD"
+        ],
+        "space_tags": [
+          "street",
+          "exterior"
+        ],
+        "visual_desc": "Exterior pier road at night"
+      },
+      "heading_rewrite": {
+        "when_contains": "ROOM",
+        "unless_contains": "PIER",
+        "to": "EXT. PIER ROAD - NIGHT"
+      },
+      "refresh_look_when_contains": [
+        "private room"
+      ],
+      "scene_layer_key": "pier_night"
+    }
+  ],
+  "likeness_library_projects": [],
+  "private_terms": []
+}

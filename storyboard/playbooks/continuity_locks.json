@@ -1,0 +1,114 @@
+{
+  "locks": [
+    {
+      "id": "office_sides",
+      "space_tags": [
+        "office"
+      ],
+      "rule": "Keep desk / aisle screen direction consistent within office sequences",
+      "prompt_clause": "consistent office geography and screen direction"
+    },
+    {
+      "id": "office_conversation_facing",
+      "space_tags": [
+        "office"
+      ],
+      "rule": "When talking with colleagues, face them — eyeline and torso toward the group",
+      "prompt_clause": "PHYSICS: if colleagues are present, subject faces the colleague group (not opposite/away); eyelines connect along the conversation",
+      "generic_fallback": true
+    },
+    {
+      "id": "restaurant_family_seating",
+      "space_tags": [
+        "restaurant"
+      ],
+      "rule": "Family dinner: keep who sits beside whom fixed across the sequence",
+      "prompt_clause": "CONTINUITY SEATING LOCK: family diners keep the same seats and left/right order at the table on every beat",
+      "scene_require_keywords": [
+        "in-law",
+        "inlaws",
+        "mother-in-law",
+        "father-in-law",
+        "his parents",
+        "her parents"
+      ],
+      "generic_fallback": true
+    },
+    {
+      "id": "restaurant_family_eyelines",
+      "space_tags": [
+        "restaurant"
+      ],
+      "rule": "Family dinner: diners face who they address; parents' pressure plays across the table",
+      "prompt_clause": "PHYSICS: table eyelines — speakers face addressees across/around the table; no one faces away from their conversation partner",
+      "scene_require_keywords": [
+        "in-law",
+        "inlaws",
+        "mother-in-law",
+        "father-in-law",
+        "his parents",
+        "her parents"
+      ],
+      "generic_fallback": true
+    },
+    {
+      "id": "restaurant_date_table",
+      "space_tags": [
+        "restaurant"
+      ],
+      "rule": "Date/couple restaurant: only named cast at the leads' table",
+      "prompt_clause": "TABLE CAST LOCK: only the named cast sit at THIS table — background patrons OK at OTHER tables in soft bokeh; NEVER seat strangers, parents, or extras with the couple",
+      "scene_forbid_keywords": [
+        "in-law",
+        "inlaws",
+        "mother-in-law",
+        "father-in-law",
+        "his parents",
+        "her parents"
+      ],
+      "generic_fallback": true
+    },
+    {
+      "id": "restaurant_date_sides",
+      "space_tags": [
+        "restaurant"
+      ],
+      "rule": "Date couple seating laterality locked across the sequence",
+      "prompt_clause": "CONTINUITY SEATING LOCK: the couple keep the same frame-left / frame-right positions at the two-top, facing EACH OTHER ACROSS the table (not side-by-side); do NOT flip across beats unless coverage is explicit OTS/POV",
+      "scene_forbid_keywords": [
+        "in-law",
+        "inlaws",
+        "mother-in-law",
+        "father-in-law",
+        "his parents",
+        "her parents"
+      ],
+      "generic_fallback": true
+    },
+    {
+      "id": "restaurant_date_eyelines",
+      "space_tags": [
+        "restaurant"
+      ],
+      "rule": "Date/couple restaurant eyelines across their two-top",
+      "prompt_clause": "PHYSICS: couple face each other ACROSS their own table (never side-by-side on one edge); ambient diners stay on other tables in background",
+      "scene_forbid_keywords": [
+        "in-law",
+        "inlaws",
+        "mother-in-law",
+        "father-in-law",
+        "his parents",
+        "her parents"
+      ],
+      "generic_fallback": true
+    },
+    {
+      "id": "car_cabin_sides",
+      "space_tags": [
+        "car"
+      ],
+      "rule": "Driver side matches the setting's traffic side; windshield forward",
+      "prompt_clause": "PHYSICS: consistent car laterality — steering wheel on the side that matches the setting's traffic, driver and passenger never swap sides between beats; do NOT mirror the cabin"
+    }
+  ]
+}

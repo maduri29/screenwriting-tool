@@ -1,0 +1,17 @@
+{
+  "id": "96",
+  "kind": "preset",
+  "movie_name": "96",
+  "name": "96",
+  "era": "1990s / early 2000s Tamil nostalgia",
+  "region": "Tamil Nadu / school-town India",
+  "palette": "warm amber, soft dusk blues, faded photograph tones",
+  "lighting": "golden hour, soft window light, gentle contrast",
+  "lens_character": "spherical, intimate medium lenses, shallow DOF on faces",
+  "emotion": "nostalgic, tender, bittersweet memory",
+  "prompt_clauses": [
+    "cinematic still inspired by the emotional tone of the film 96 (aesthetic reference only, not a frame copy)",
+    "warm nostalgic color grade, soft grain, intimate framing",
+    "naturalistic performances, quiet romantic drama atmosphere"
+  ]
+}

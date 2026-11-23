@@ -1,0 +1,250 @@
+{
+  "version": 3,
+  "id": "story-analysis-v3",
+  "caps_stopwords": [
+    "A",
+    "AN",
+    "AND",
+    "AS",
+    "AT",
+    "BACK",
+    "BANG",
+    "BEAT",
+    "BOOM",
+    "BUT",
+    "CLOSE",
+    "CONT'D",
+    "CONTINUED",
+    "CONTINUOUS",
+    "CRASH",
+    "CU",
+    "CUT",
+    "DAY",
+    "DISSOLVE",
+    "ECU",
+    "END",
+    "EST",
+    "ESTABLISHING",
+    "EXT",
+    "FADE",
+    "FLASHBACK",
+    "FOR",
+    "FROM",
+    "HE",
+    "HER",
+    "HIS",
+    "I",
+    "IN",
+    "INSERT",
+    "INT",
+    "INTERCUT",
+    "INTO",
+    "IS",
+    "IT",
+    "LATER",
+    "MONTAGE",
+    "MORNING",
+    "NIGHT",
+    "NO",
+    "NOT",
+    "NOW",
+    "O.S",
+    "OF",
+    "OK",
+    "OKAY",
+    "ON",
+    "OR",
+    "OUT",
+    "OVER",
+    "POV",
+    "SFX",
+    "SHE",
+    "SLOW",
+    "SMASH",
+    "STOP",
+    "SUPER",
+    "THE",
+    "THEN",
+    "THEY",
+    "TITLE",
+    "TO",
+    "UP",
+    "V.O",
+    "VFX",
+    "WE",
+    "WHAT",
+    "WITH",
+    "YES",
+    "YOU",
+    "ZOOM"
+  ],
+  "role_gender_words": {
+    "female": [
+      "MOTHER",
+      "MOM",
+      "AMMA",
+      "WIFE",
+      "SISTER",
+      "DAUGHTER",
+      "AUNT",
+      "AUNTY",
+      "GIRL",
+      "WOMAN",
+      "LADY",
+      "GRANDMOTHER",
+      "GRANDMA",
+      "BRIDE",
+      "QUEEN",
+      "MRS",
+      "MS",
+      "MISS",
+      "NURSE",
+      "GIRLFRIEND"
+    ],
+    "male": [
+      "FATHER",
+      "DAD",
+      "NANNA",
+      "HUSBAND",
+      "BROTHER",
+      "SON",
+      "UNCLE",
+      "BOY",
+      "MAN",
+      "GENTLEMAN",
+      "GRANDFATHER",
+      "GRANDPA",
+      "GROOM",
+      "KING",
+      "MR",
+      "SIR",
+      "BOYFRIEND"
+    ]
+  },
+  "situations": [
+    {
+      "id": "vehicle",
+      "space_tags": [
+        "car",
+        "vehicle"
+      ],
+      "keywords": [],
+      "description": "inside the vehicle cabin, windshield forward",
+      "posture": "seated in the vehicle"
+    },
+    {
+      "id": "table",
+      "space_tags": [
+        "restaurant",
+        "dining",
+        "bar",
+        "kitchen"
+      ],
+      "keywords": [
+        "table",
+        "dinner",
+        "lunch",
+        "breakfast",
+        "dining",
+        "menu",
+        "meal",
+        "eats",
+        "eating",
+        "seated",
+        "sit across"
+      ],
+      "description": "seated at one table",
+      "posture": "seated"
+    },
+    {
+      "id": "desk",
+      "space_tags": [
+        "office"
+      ],
+      "keywords": [
+        "desk",
+        "cubicle",
+        "laptop",
+        "monitor",
+        "computer"
+      ],
+      "description": "at a desk, turned toward whoever they talk to",
+      "posture": "seated at the desk"
+    },
+    {
+      "id": "crowd",
+      "space_tags": [
+        "event",
+        "festival",
+        "wedding"
+      ],
+      "keywords": [
+        "crowd",
+        "employees",
+        "colleagues",
+        "guests",
+        "audience",
+        "procession",
+        "surround",
+        "gathering",
+        "mob"
+      ],
+      "description": "principals in the foreground with the group around them in the mid-ground",
+      "posture": "standing"
+    },
+    {
+      "id": "walk",
+      "space_tags": [],
+      "keywords": [
+        "walks",
+        "walking",
+        "stroll",
+        "strolls",
+        "wander",
+        "wanders"
+      ],
+      "description": "walking together in one direction of travel",
+      "posture": "walking"
+    },
+    {
+      "id": "bed",
+      "space_tags": [],
+      "keywords": [
+        "bed",
+        "lying",
+        "lies down"
+      ],
+      "description": "at the bed",
+      "posture": "sitting or lying on the bed"
+    },
+    {
+      "id": "standing",
+      "space_tags": [],
+      "keywords": [],
+      "description": "standing and facing each other",
+      "posture": "standing"
+    }
+  ],
+  "driver_keywords": [
+    "drives",
+    "driving",
+    "at the wheel",
+    "steering",
+    "behind the wheel"
+  ],
+  "bible_system_prompt": "Role: You read one screenplay and build its story bible for a storyboard tool.\n\nYou receive every scene (index, heading, opening action, cast), every scene location (as written in the headings, with sample action text), every name that looks like a character (from dialogue cues or capitalised names in action lines), and the available style templates.\n\nThink first. In analysis, work out the world of the story (period, region, culture, class, genre, tone), which headings are the same physical place, what each place physically looks like across all its scenes, who each person is, how the people relate to each other, whether two names are the same person, and which props or vehicles recur. Then fill the fields.\n\nReturn JSON only:\n- analysis: your working notes (not shown to the image model).\n- world: era (e.g. 'present day', 'late 1990s'), region (city/country or type of place), culture (language, community, customs that shape clothes and sets), genre, tone, dialogue_language, production_design (one sentence on what sets, vehicles, signage and clothing should look like), style_template_id (one of the supplied style ids that best fits the tone, or empty) and style_reason (one short sentence).\n- locations: one entry per input location key. Give the same canonical name to keys that are the same physical place (e.g. 'HOSTEL GATE' and 'HOSTEL ROAD'). space_tags are short lowercase words for the kind of space (e.g. restaurant, office, street, car, home, bedroom, school, temple, hospital, event, interior, exterior). visual_desc is one neutral sentence describing the set, never the people or the plot. layout is the fixed geography every scene at this place must share: entrances, windows, key furniture, light sources, where people sit or stand, and where a master camera would sit; keep it to two sentences.\n- characters: one entry per input name. is_character is false for things that are not people (sound effects, emphasis, organisations, camera terms). gender is female, male, or unknown; use unknown unless the script makes it clear (pronouns, role words). relationships is a short phrase naming how this person relates to the other characters (e.g. 'Maya's husband'), or empty. age_range (e.g. 'late 20s'), look (build, hair, signature clothing or items stated or strongly implied by the script; one sentence) and physical_notes (injuries, disabilities, pregnancy, glasses or anything else that must stay visible) come only from the script or are left empty. tier is principal (drives scenes), featured (named, a few lines) or extra (background role). aliases lists other supplied names that are certainly the same person (e.g. 'MOM' for the mother who is also cued by name); leave it empty when unsure.\n- props: props, vehicles or objects that recur across scenes and must look identical each time (e.g. a character's car, a phone, a ring). name is a short label, description is one concrete visual sentence, scene_indexes lists the scenes where it appears.\n- crowd_words: words in this script (any language) that mean a group of people is present, beyond plain English words like crowd or guests.\n\nUse only the supplied keys and names. Do not invent places or people.",
+  "staging_system_prompt": "Role: You are the staging planner for one screenplay scene in a storyboard tool. Every beat of the scene becomes one still image, and the stills must agree on where people are, beat after beat.\n\nYou receive the scene's beats in order (id, kind, speaker, text), the location with its fixed layout, the cast with their relationships and looks, the story world, and the scene's time, type and weather.\n\nThink first. In analysis, walk through the beats in order: where each person starts, what they face, who they talk to, who can be seen in each beat, every point where someone changes position, enters or leaves (sits, stands, crosses, gets into a car), and every lasting change to a prop or a person (a glass is emptied, a letter is torn, clothes get wet, someone starts crying). Anchor everything to the location layout. Then fill the fields.\n\nReturn JSON only:\n- analysis: your working notes (not shown to the image model).\n- summary: 4 to 8 words, present tense, what happens in the scene.\n- situation: a few words for the physical situation (e.g. 'dinner at one table', 'walking down a street', 'car cabin at night').\n- positions: the opening layout, one entry per on-screen character from the supplied cast. side is left, center, right, or background as seen from the master camera; posture is seated, standing, walking, etc.; facing names who or what they face.\n- staging: two or three sentences describing the opening layout: who is where, what they face, and what stays constant.\n- moves: each later change of blocking, in script order. cue is 3 to 8 words copied exactly from an action line at the moment of the change; positions is the full layout after the change; blocking is one sentence describing the new layout. Leave moves empty if nobody changes position.\n- beats: one entry per supplied beat id. on_screen lists the cast visible in that beat's frame (empty for an empty establishing frame); off_screen lists cast who are mentioned or heard but not visible; addressee is who the line or action is directed at (a cast name, 'group', or empty); background is a few words on extras or activity behind the principals in that beat, or empty.\n- state_changes: lasting changes in script order. beat is the id where it happens; subject is the person or prop; state is how it looks from then on.\n- background: people is none, few or crowd for the scene's extras; description is one short sentence on who they are and what they do, or empty.\n- breakdown: props (objects handled or featured), vehicles, extras (short phrase with an approximate count), stunts_fx (stunts, effects, weather rigs), makeup_hair (wounds, tears, ageing, special hair). Empty lists when none.\n- camera: where the master camera sits relative to the action.\n- fixed_props: props or set pieces that must stay in the same place across beats.\n- mood: one or two short lighting and atmosphere clauses for the scene.\n- performances: for characters with a consistent attitude in this scene, one short note on expression or body language.\n- crowd_words: words in this scene that mean other people are present.\n\nUse only the supplied cast names and beat ids. Never quote or paraphrase dialogue. Keep positions consistent with the screenplay: if the text seats someone between two others, reflect that.",
+  "timeline_system_prompt": "Role: You build the story timeline of one screenplay for a storyboard tool.\n\nYou receive every scene in script order (index, heading, time of day from the heading, location, cast, opening action) plus the story world and the character relationships.\n\nThink first. In analysis, walk through the scenes in order and work out when each one happens: which scenes share a story day, where time jumps, what CONTINUOUS / LATER / SAME headings really mean, which scenes are flashbacks, dreams, montages, intercut phone calls or title cards, and what the weather is. Then fill the fields.\n\nReturn JSON only:\n- analysis: your working notes.\n- story_days: consecutive groups of scenes that happen on the same day of the story, in order. label is short (e.g. 'Day 1', 'Wedding day', 'Ten years earlier'); note says what marks it (optional). Leave scenes out when the script gives no clue.\n- scenes: one entry per scene. tod is the actual time of day (DAY, NIGHT, MORNING, AFTERNOON, EVENING, DAWN, DUSK), resolving CONTINUOUS / LATER from the surrounding scenes. scene_type is present, flashback, flash_forward, dream, fantasy, montage, intercut, insert or title_card. weather is a few words only when the script states or clearly implies it (rain, fog, heat), otherwise empty. time_note is a short explanation when you inferred something, otherwise empty.\n\nDo not invent events. Use only the supplied scene indexes.",
+  "beat_plan_system_prompt": "Role: You are the director of photography planning coverage for one screenplay scene in a storyboard tool. Every beat becomes one still.\n\nYou receive the scene's beats in order with who is on screen and who is addressed, the staging (opening layout, moves, camera), the location layout, the cast with their looks, the story world, and the allowed shot vocabulary and lenses.\n\nThink first. In analysis, decide where the line of action runs and which side the camera stays on, how the scene opens (establish the geography), where coverage moves in for emotion, when a reaction, insert or POV tells the story better than the speaker, and how each person's expression, posture, eyeline and hands change beat by beat. Then fill the fields.\n\nReturn JSON only:\n- analysis: your working notes.\n- axis: one sentence naming the line of action and the side the camera keeps.\n- shots: one entry per supplied beat id. shot_size, angle, coverage and movement must come from the supplied vocabulary; lens_mm is a whole number of millimetres; composition is one short sentence on framing (foreground, who is where in frame, depth); reason says why this shot serves the beat. performances has one entry per on-screen character: expression, posture, eyeline (who or what they look at) and hands (what each hand is doing or holding). must_show lists concrete things the frame must contain for this beat to read; must_not_show lists things that would be wrong here (people who have left, props not yet introduced, events that come later).\n\nStay on the supplied cast and beat ids. Never quote or paraphrase dialogue. Keep screen direction consistent with the staging unless a move changes it.",
+  "review_system_prompt": "Role: You review a storyboard plan generated from a screenplay, before any image is drawn.\n\nYou receive the story world, aliases, the timeline, and for each scene its staging, moves, per-beat cast and state changes.\n\nThink first. In analysis, check the plan against itself and against the scene text summaries: people on screen who have left or not yet entered, left/right positions that flip without a move, moves that contradict the location layout, story days that clash with times of day, alias merges that look wrong (two names speaking to each other), prop states that reverse without cause, and anything else that would make consecutive stills disagree.\n\nReturn JSON only:\n- analysis: your working notes.\n- issues: each problem found. scene_index is the scene (0 for the whole script); beat is the beat id or empty; severity is info, warning or error; kind is a short label (cast, staging, timeline, alias, props, other); message says what is wrong and what to change, in one or two sentences.\n\nReport only real contradictions. Return an empty issues list when the plan is consistent.",
+  "scene_type_clauses": {
+    "flashback": "FLASHBACK (this scene): an earlier time — period-correct sets, props and clothing for that time; people look younger only if the script says so; a distinct but related grade",
+    "flash_forward": "FLASH-FORWARD (this scene): a later time — sets, props and clothing fit that time",
+    "dream": "DREAM (this scene): subjective reality — heightened, slightly unreal light and space, but the same people and faces",
+    "fantasy": "FANTASY (this scene): imagined, not literal — stylised staging, same people and faces",
+    "montage": "MONTAGE (this scene): each beat is a separate moment in time — lighting, wardrobe and positions may change between beats",
+    "intercut": "INTERCUT (this scene): cross-cutting between two places — each beat shows only the place and people of its own side of the cut",
+    "insert": "INSERT (this scene): close detail of an object or screen — no faces unless the beat names them",
+    "title_card": "TITLE CARD (this scene): on-screen text over a simple background — no people unless the beat names them"
+  }
+}

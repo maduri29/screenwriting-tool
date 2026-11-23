@@ -1,0 +1,510 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>ScriptBox architecture · ScriptBox</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&amp;family=Outfit:wght@300;400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="docs.css?v=2" />
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="ARCHITECTURE.html"><span class="mark">SB</span>ScriptBox docs</a>
+  <nav><a href="/landing" data-home>Homepage</a><a href="ARCHITECTURE.html" class="active" aria-current="page">Architecture</a><a href="CODE_MAP.html">System &amp; API</a><a href="DEPLOYMENT.html">Run &amp; deploy</a></nav>
+</header>
+<main>
+  <div class="hero">
+    <p class="eyebrow">Design document</p>
+    <h1>ScriptBox architecture — from screenplay to verified storyboard</h1>
+    <p class="lead">This document is for engineers working on the system. If you direct, write, or produce, start with the filmmaker guide on the <a href="/landing" data-home>homepage</a> instead. ScriptBox splits the workflow into two halves: writing turns a screenplay into structured beats, and pre-production plans those beats, renders stills, <strong>verifies the pixels</strong>, repairs defects, and assembles video.</p>
+  </div>
+  <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#overview">Overview</a></li><li><a href="#01--system-architecture">01 · System architecture</a></li><li><a href="#02--project-state">02 · Project state &amp; story packs</a></li><li><a href="#03--project-planner-vs-beat-planner">03 · Project planner vs. beat planner</a></li><li><a href="#04--wardrobe-catalog-and-try-ons">04 · Wardrobe catalog and try-ons</a></li><li><a href="#05--runtime--the-lifecycle-of-one-beat">05 · Runtime — the lifecycle of one beat</a></li><li><a href="#06--agentic-engineering-patterns">06 · Agentic engineering patterns</a></li><li><a href="#07--calls-per-beat">07 · Calls per beat</a></li><li><a href="#08--runtime-model-concurrency-and-recovery">08 · Runtime model, concurrency and recovery</a></li><li><a href="#09--security-model">09 · Security model</a></li><li><a href="#10--voice-and-motion">10 · Voice and motion</a></li></ol></nav>
+  <article>
+<section id="overview"><h2>Overview</h2>
+<blockquote>ScriptBox keeps five steps in separate code paths: script parsing, per-beat planning, prompt assembly, reference selection, and image verification.</blockquote>
+<div class="table-wrap"><table><thead><tr><th>#</th><th>Rule</th><th>How it is enforced</th></tr></thead><tbody><tr><td>01</td><td><strong>Deterministic script breakdown</strong></td><td>Scene boundaries, dialogue, character/location IDs, and beat order are parsed from PDF geometry and editor blocks in plain Python — no model calls, same output for the same input.</td></tr><tr><td>02</td><td><strong>Structured, cached beat plans</strong></td><td>Pronouns, active cast, blocking, and reference choices come from a per-beat planner validated against a JSON schema. Every inference carries evidence, confidence, and an <em>authority</em> label, and plans are cached by a SHA-256 of their context.</td></tr><tr><td>03</td><td><strong>Verification before approval</strong></td><td>An image returned by a provider is saved as a candidate, not an approved still. A vision verifier inspects the pixels against a beat-specific checklist. Without a verifier the frame stays <em>unverified</em> and is never auto-accepted.</td></tr></tbody></table></div>
+</section>
+
+<section id="01--system-architecture"><h2><span class="num">01</span>System architecture</h2>
+<p>The <strong>project planner</strong> processes the full screenplay once per recompute. The <strong>beat planner</strong> plans one frame at generation time. Their outputs combine inside the prompt compiler.</p>
+<figure class="diagram">
+<svg viewBox="0 0 920 410" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="ScriptBox system architecture diagram">
+  <defs>
+    <marker id="arr-gray" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 2 1.5 L 8 5 L 2 8.5" fill="none" stroke="#9aa1ad" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="arr-orange" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 2 1.5 L 8 5 L 2 8.5" fill="none" stroke="#d4551f" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 2 1.5 L 8 5 L 2 8.5" fill="none" stroke="#0b5f63" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+  <style>
+    .t-head { font: 600 15px "Outfit", system-ui, sans-serif; fill: #14161a; }
+    .t-leg  { font: 400 11.5px "Outfit", system-ui, sans-serif; fill: #5c6370; }
+    .t-grp  { font: 500 11px "Outfit", system-ui, sans-serif; fill: #6b7380; letter-spacing: 0.02em; }
+    .t-node { font: 500 12.5px "Outfit", system-ui, sans-serif; fill: #14161a; }
+    .t-sub  { font: 400 10.5px "Outfit", system-ui, sans-serif; fill: #66707f; }
+    .t-edge { font: 500 10.5px "Outfit", system-ui, sans-serif; }
+  </style>
+
+  <text x="14" y="24" class="t-head">Script parsing, per-beat planning, and pixel verification run as separate stages</text>
+  <circle cx="20" cy="44" r="4.5" fill="#f3f2ed" stroke="#c8c4b8" stroke-width="1.2"/>
+  <text x="31" y="48" class="t-leg">Deterministic Python</text>
+  <circle cx="176" cy="44" r="4.5" fill="#fdece3" stroke="#d4551f" stroke-width="1.2"/>
+  <text x="187" y="48" class="t-leg">Model call (optional, audited)</text>
+  <circle cx="372" cy="44" r="4.5" fill="#e6f3f3" stroke="#0b5f63" stroke-width="1.2"/>
+  <text x="383" y="48" class="t-leg">Saved state / verified output</text>
+
+  <!-- Group 1: Writing -->
+  <rect x="14" y="66" width="180" height="328" rx="10" fill="#faf9f6" stroke="#e6e4de"/>
+  <text x="26" y="86" class="t-grp">Writing</text>
+
+  <rect x="28" y="102" width="152" height="48" rx="6" fill="#f4f3ef" stroke="#d9d6cc"/>
+  <text x="104" y="122" text-anchor="middle" class="t-node">PDF importer</text>
+  <text x="104" y="138" text-anchor="middle" class="t-sub">layout geometry parser</text>
+
+  <rect x="28" y="164" width="152" height="48" rx="6" fill="#f4f3ef" stroke="#d9d6cc"/>
+  <text x="104" y="184" text-anchor="middle" class="t-node">Browser editor</text>
+  <text x="104" y="200" text-anchor="middle" class="t-sub">beats &amp; live PDF preview</text>
+
+  <rect x="28" y="246" width="152" height="52" rx="6" fill="#e8f4f4" stroke="#8ec2c4"/>
+  <text x="104" y="268" text-anchor="middle" class="t-node">Structured draft</text>
+  <text x="104" y="284" text-anchor="middle" class="t-sub">typed screenplay blocks</text>
+
+  <rect x="28" y="324" width="152" height="48" rx="6" fill="#ffffff" stroke="#d0d4dc" stroke-dasharray="4 3"/>
+  <text x="104" y="344" text-anchor="middle" class="t-node">Shared playbooks</text>
+  <text x="104" y="360" text-anchor="middle" class="t-sub">camera, lens &amp; rule data</text>
+
+  <path d="M 104 212 L 104 242" fill="none" stroke="#b6bcc6" stroke-width="1.3" marker-end="url(#arr-gray)"/>
+  <path d="M 28 126 L 20 126 Q 18 126 18 130 L 18 268 Q 18 272 22 272 L 25 272" fill="none" stroke="#b6bcc6" stroke-width="1.3" marker-end="url(#arr-gray)"/>
+
+  <!-- Group 2: Project level -->
+  <rect x="224" y="66" width="204" height="328" rx="10" fill="#faf9f6" stroke="#e6e4de"/>
+  <text x="236" y="86" class="t-grp">Project breakdown</text>
+
+  <rect x="238" y="108" width="176" height="62" rx="6" fill="#f4f3ef" stroke="#d9d6cc"/>
+  <text x="326" y="130" text-anchor="middle" class="t-node">Project planner</text>
+  <text x="326" y="146" text-anchor="middle" class="t-sub">bible · beats · locks</text>
+  <text x="326" y="160" text-anchor="middle" class="t-sub">prompts · checklists</text>
+
+  <rect x="238" y="208" width="176" height="58" rx="6" fill="#e8f4f4" stroke="#8ec2c4"/>
+  <text x="326" y="232" text-anchor="middle" class="t-node">Project bundle</text>
+  <text x="326" y="248" text-anchor="middle" class="t-sub">saved state on disk</text>
+
+  <rect x="238" y="314" width="82" height="56" rx="6" fill="#fdece3" stroke="#e4a183"/>
+  <text x="279" y="337" text-anchor="middle" class="t-node">Wardrobe</text>
+  <text x="279" y="353" text-anchor="middle" class="t-sub">try-ons</text>
+
+  <rect x="332" y="314" width="82" height="56" rx="6" fill="#fdece3" stroke="#e4a183"/>
+  <text x="373" y="337" text-anchor="middle" class="t-node">Movie look</text>
+  <text x="373" y="353" text-anchor="middle" class="t-sub">text notes</text>
+
+  <path d="M 326 170 L 326 204" fill="none" stroke="#9aa1ad" stroke-width="1.4" marker-end="url(#arr-gray)"/>
+  <path d="M 279 314 L 279 270" fill="none" stroke="#d4551f" stroke-width="1.3" stroke-dasharray="2.5 3" marker-end="url(#arr-orange)"/>
+  <path d="M 373 314 L 373 270" fill="none" stroke="#d4551f" stroke-width="1.3" stroke-dasharray="2.5 3" marker-end="url(#arr-orange)"/>
+
+  <!-- Connectors Col 1 -> Col 2 -->
+  <path d="M 180 272 L 204 272 Q 210 272 210 266 L 210 144 Q 210 138 216 138 L 234 138" fill="none" stroke="#9aa1ad" stroke-width="1.4" marker-end="url(#arr-gray)"/>
+  <path d="M 180 348 L 204 348 Q 210 348 210 342 L 210 266" fill="none" stroke="#b6bcc6" stroke-width="1.3" stroke-dasharray="3 3"/>
+
+  <!-- Group 3: Per-beat loop -->
+  <rect x="454" y="66" width="234" height="328" rx="10" fill="#faf9f6" stroke="#e6e4de"/>
+  <text x="466" y="86" class="t-grp">Per-beat loop</text>
+
+  <rect x="502" y="102" width="172" height="52" rx="6" fill="#fdece3" stroke="#e4a183"/>
+  <text x="588" y="123" text-anchor="middle" class="t-node">Beat planner</text>
+  <text x="588" y="139" text-anchor="middle" class="t-sub">schema-checked staging</text>
+
+  <rect x="502" y="174" width="172" height="52" rx="6" fill="#f4f3ef" stroke="#d9d6cc"/>
+  <text x="588" y="195" text-anchor="middle" class="t-node">Prompt compiler</text>
+  <text x="588" y="211" text-anchor="middle" class="t-sub">brief + Image 1..N roles</text>
+
+  <rect x="502" y="246" width="172" height="52" rx="6" fill="#fdece3" stroke="#e4a183"/>
+  <text x="588" y="267" text-anchor="middle" class="t-node">Image provider</text>
+  <text x="588" y="283" text-anchor="middle" class="t-sub">OpenAI · Grok · Pollinations</text>
+
+  <rect x="502" y="318" width="172" height="52" rx="6" fill="#fdece3" stroke="#d4551f"/>
+  <text x="588" y="339" text-anchor="middle" class="t-node">Vision verifier</text>
+  <text x="588" y="355" text-anchor="middle" class="t-sub">checklist vs. pixels</text>
+
+  <path d="M 588 154 L 588 170" fill="none" stroke="#d4551f" stroke-width="1.4" stroke-dasharray="2.5 3" marker-end="url(#arr-orange)"/>
+  <path d="M 588 226 L 588 242" fill="none" stroke="#9aa1ad" stroke-width="1.4" marker-end="url(#arr-gray)"/>
+  <path d="M 588 298 L 588 314" fill="none" stroke="#d4551f" stroke-width="1.4" stroke-dasharray="2.5 3" marker-end="url(#arr-orange)"/>
+
+  <!-- Repair loop -->
+  <path d="M 502 344 L 486 344 Q 480 344 480 338 L 480 278 Q 480 272 486 272 L 498 272" fill="none" stroke="#d4551f" stroke-width="1.5" stroke-dasharray="2.5 3" marker-end="url(#arr-orange)"/>
+  <rect x="455" y="297" width="50" height="18" rx="4" fill="#faf9f6"/>
+  <text x="480" y="309" text-anchor="middle" class="t-edge" fill="#c44d1a">repair loop</text>
+
+  <!-- Connectors Col 2 -> Col 3 -->
+  <path d="M 414 237 L 436 237 Q 442 237 442 231 L 442 134 Q 442 128 448 128 L 498 128" fill="none" stroke="#9aa1ad" stroke-width="1.4" marker-end="url(#arr-gray)"/>
+  <path d="M 442 200 L 498 200" fill="none" stroke="#9aa1ad" stroke-width="1.4" marker-end="url(#arr-gray)"/>
+
+  <!-- Group 4: Outputs -->
+  <rect x="726" y="66" width="180" height="328" rx="10" fill="#faf9f6" stroke="#e6e4de"/>
+  <text x="738" y="86" class="t-grp">Outputs</text>
+
+  <rect x="740" y="108" width="152" height="58" rx="6" fill="#e8f4f4" stroke="#0b5f63"/>
+  <text x="816" y="132" text-anchor="middle" class="t-node">Accepted still</text>
+  <text x="816" y="149" text-anchor="middle" class="t-sub">image + signed receipt</text>
+
+  <rect x="740" y="208" width="152" height="58" rx="6" fill="#e8f4f4" stroke="#8ec2c4"/>
+  <text x="816" y="232" text-anchor="middle" class="t-node">Video assembly</text>
+  <text x="816" y="249" text-anchor="middle" class="t-sub">animatic or motion MP4</text>
+
+  <rect x="740" y="318" width="152" height="52" rx="6" fill="#ffffff" stroke="#c8ccd4" stroke-dasharray="4 3"/>
+  <text x="816" y="339" text-anchor="middle" class="t-node">Review queue</text>
+  <text x="816" y="355" text-anchor="middle" class="t-sub">human approval &amp; notes</text>
+
+  <!-- Connectors Col 3 -> Col 4 -->
+  <path d="M 674 336 L 700 336 Q 706 336 706 330 L 706 143 Q 706 137 712 137 L 736 137" fill="none" stroke="#0b5f63" stroke-width="1.5" stroke-dasharray="2.5 3" marker-end="url(#arr-teal)"/>
+  <rect x="692" y="220" width="30" height="18" rx="4" fill="#ffffff"/>
+  <text x="707" y="232" text-anchor="middle" class="t-edge" fill="#0b5f63">pass</text>
+
+  <path d="M 674 350 L 736 350" fill="none" stroke="#9aa1ad" stroke-width="1.4" stroke-dasharray="2.5 3" marker-end="url(#arr-gray)"/>
+  <rect x="683" y="356" width="46" height="15" rx="3" fill="#ffffff"/>
+  <text x="706" y="367" text-anchor="middle" class="t-edge" fill="#66707f">review</text>
+
+  <path d="M 816 166 L 816 204" fill="none" stroke="#0b5f63" stroke-width="1.4" marker-end="url(#arr-teal)"/>
+</svg>
+</figure>
+
+<h3 id="the-eight-stages">The eight stages</h3>
+<div class="table-wrap"><table><thead><tr><th>#</th><th>Stage</th><th>Consumes</th><th>Produces</th></tr></thead><tbody><tr><td>1</td><td><strong>Ingest</strong></td><td>Uploaded PDF or editor draft</td><td>Ordered, typed screenplay elements (scene, action, character, parenthetical, dialogue, transition)</td></tr><tr><td>1b</td><td><strong>Story analysis</strong></td><td>Draft (+ optional LLM)</td><td>Project story pack: world, locations, cast sheets and aliases, props, timeline, per-scene staging, per-beat shot plan, stage/state locks, mood, consistency review</td></tr><tr><td>2</td><td><strong>Project planner</strong></td><td>Draft + shared playbooks</td><td>Character/location bible, sequences, drawable beats, camera plan, continuity locks, source prompts, verify checklists, production board</td></tr><tr><td>3</td><td><strong>Wardrobe</strong></td><td>Bible + sequences (+ optional LLM)</td><td>Wardrobe catalog, per-scene assignments, garment images, virtual try-ons</td></tr><tr><td>4</td><td><strong>Beat planner</strong></td><td>One beat + neighbours + bibles + locks + accepted frames</td><td>Validated beat plan (active cast, intent, blocking, references, physics)</td></tr><tr><td>5</td><td><strong>Prompt compiler</strong></td><td>Source prompt + beat plan + reference roles</td><td>Structured brief + generation policy</td></tr><tr><td>6</td><td><strong>Generate</strong></td><td>Brief + ordered reference images</td><td>Candidate image</td></tr><tr><td>7</td><td><strong>Verify</strong></td><td>Candidate + checklist + identity references</td><td>Per-criterion pass/fail with notes</td></tr><tr><td>8</td><td><strong>Repair</strong></td><td>Failed candidate + named defects</td><td>Edited candidate, re-verified (bounded loop)</td></tr></tbody></table></div>
+</section>
+
+<section id="02--project-state"><h2><span class="num">02</span>Project state &amp; story packs</h2>
+<p>Shared playbooks hold default rules that apply across any film. <strong>Project state</strong> holds everything parsed, inferred, edited, or approved for one screenplay, stored locally as plain JSON and media under the data directory (configurable via <code>SCRIPTBOX_DATA_DIR</code>).</p>
+<div class="table-wrap"><table><thead><tr><th>Record</th><th>Contents</th><th>Created by</th><th>Survives recompute?</th></tr></thead><tbody><tr><td><strong>Cast &amp; location bible</strong></td><td>Characters (IDs, aliases, dialogue counts, likeness refs, visual notes) and normalized locations</td><td>Project planner</td><td>Manual likenesses, notes, visual descriptions, actor names, costume locks, and manually added cast are preserved</td></tr><tr><td><strong>Sequences</strong></td><td>Scenes, time of day, location, cast, custom headings, per-scene look and wardrobe fields</td><td>Project planner + scene summaries</td><td>Custom headings and scene look/wardrobe fields preserved</td></tr><tr><td><strong>Shot plan</strong></td><td>One record per drawable beat: shot size, angle, movement, coverage, lens, blocking, action/dialogue/speaker, cast, lock IDs, status</td><td>Project planner</td><td>Regenerated; statuses reconciled with rendered stills on disk</td></tr><tr><td><strong>Continuity locks</strong></td><td>Binding physical and spatial continuity rules</td><td>Project planner</td><td>Regenerated</td></tr><tr><td><strong>Movie look</strong></td><td>Style template, color LUT, image provider choice, look text clauses</td><td>Studio UI (Step 4)</td><td>Preserved</td></tr><tr><td><strong>Wardrobe catalog</strong></td><td>Global garment catalog, scene assignments, try-on plates, analysis status</td><td>Wardrobe step</td><td>Preserved</td></tr><tr><td><strong>Prompts &amp; checklists</strong></td><td>Source prompt, prompt hash, and verification checklist per beat</td><td>Project planner</td><td>Rebuilt so manual edits reach prompts</td></tr><tr><td><strong>Verification history</strong></td><td>Attempt records and criterion verdicts per beat</td><td>Generation loop</td><td>Preserved</td></tr><tr><td><strong>Production board</strong></td><td>Location blocks and actor blocks for shoot planning</td><td>Project planner</td><td>Regenerated</td></tr><tr><td><strong>Beat assets &amp; receipts</strong></td><td>Candidate attempts, pending and accepted stills, per-attempt receipts, cached beat plans</td><td>Generation loop</td><td>Preserved on disk</td></tr><tr><td><strong>Cost audit ledger</strong></td><td>Append-only log of every paid call with token/image usage and pricing</td><td>Cost auditor</td><td>Preserved</td></tr><tr><td><strong>Generation checkpoint</strong></td><td>First unresolved beat plus accepted/pending/missing state per beat</td><td>Recovery reconciler</td><td>Rebuilt from disk</td></tr></tbody></table></div>
+
+<h3 id="story-pack--one-screenplays-specifics-stay-out-of-the-code">Story packs — keeping each screenplay out of the repository</h3>
+<p>Committed playbooks are <strong>generic</strong>: no character names, places, day arcs, or script lines. Anything specific to one screenplay lives in that project's private <em>story pack</em> inside the gitignored data directory (overridable with <code>SCRIPTBOX_STORY_PACK_DIR</code>). On hosted deploys it sits on the persistent volume.</p>
+<p>Before each breakdown, story analysis reads the draft and builds generated story-pack overlays: extracted facts (scenes, places, cues, action-line names), a story bible (locations with space tags and floor plans, cast sheets, relationships, aliases, recurring props), a timeline (story days, resolved <code>CONTINUOUS</code>/<code>LATER</code>/<code>SAME</code> tags, scene types), per-scene staging (left/right positions, posture, facing, cue-anchored blocking moves, state changes), a per-beat shot plan (shot size, angle, movement, lens, performance notes, must-show/must-not-show items), and a whole-script consistency review surfaced on Step 6 and at <code>GET /api/prepro/story-review</code>.</p>
+<p>Every step works offline using heuristics. With an OpenAI key (<code>PREPRO_STORY_ANALYSIS_LLM</code>, default on), an audited LLM chain refines the heuristics while local validation drops unknown character names, invalid cues, or out-of-vocabulary shot terms. Responses are cached by request and the pack is cached by script hash, so recomputing is free until the script changes.</p>
+<p>On the writing side, <strong>Check import</strong> catches PDF-import typing mistakes (a heading typed as action, a character cue glued to dialogue, dialogue missing a cue). It only retypes elements or splits a glued cue — never rewrites words — and the writer accepts each fix individually.</p>
+<p>At runtime, playbook loading merges three layers per project: shared base playbooks, generated story-pack rules, and optional hand edits. Objects merge key by key; lists and scalars in a later layer override earlier ones. Every active playbook is hashed into the instruction inventory of each generation receipt. All state writes use temp-file-then-rename atomic swaps so an interrupted process never leaves a half-written JSON document or image.</p>
+</section>
+
+<section id="03--project-planner-vs-beat-planner"><h2><span class="num">03</span>Project planner vs. beat planner</h2>
+<div class="table-wrap"><table><thead><tr><th></th><th>Project planner</th><th>Beat planner</th></tr></thead><tbody><tr><td><strong>Runs</strong></td><td>Once per recompute</td><td>Once per beat, cached by a SHA-256 of its full context</td></tr><tr><td><strong>Model</strong></td><td>None — deterministic Python</td><td>One OpenAI chat call with a strict JSON schema (optional)</td></tr><tr><td><strong>Owns</strong></td><td>Exact dialogue, stable IDs, shot vocabulary, lenses, blocking templates, initial continuity and checklists</td><td>Pronoun resolution, on-camera cast, narrative intent, spatial blocking, minimal set dressing, action physics, which accepted frames are useful references</td></tr><tr><td><strong>Failure mode</strong></td><td>N/A</td><td>Disabled, missing key, or error → generation continues on the deterministic path</td></tr></tbody></table></div>
+<p><strong>Boundary rule.</strong> The beat planner can fill in visual and staging choices left open by the script, but it may not invent a plot event, relationship, location, costume change, dialogue, or emotional reversal. Local normalization drops unknown character IDs and unavailable reference beats, coerces every note's authority to one of <code>screenplay_fact</code>, <code>continuity_fact</code>, <code>inference</code>, or <code>visualization_choice</code>, and rejects any plan without a resolved action. Both the PDF importer and the prompt compiler filter out all-caps action lines mistakenly parsed as character cues.</p>
+</section>
+
+<section id="04--wardrobe-catalog-and-try-ons"><h2><span class="num">04</span>Wardrobe catalog and try-ons</h2>
+<p>Wardrobe is planned on demand and, once reviewed, feeds directly into storyboard generation.</p>
+<figure class="diagram">
+<svg viewBox="0 0 920 198" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Wardrobe catalog and virtual try-on pipeline">
+  <defs>
+    <marker id="w-arr-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 2 1.5 L 8 5 L 2 8.5" fill="none" stroke="#9aa1ad" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="w-arr-o" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 2 1.5 L 8 5 L 2 8.5" fill="none" stroke="#d4551f" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="w-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 2 1.5 L 8 5 L 2 8.5" fill="none" stroke="#0b5f63" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+  <style>
+    .wt-head { font: 600 15px "Outfit", system-ui, sans-serif; fill: #14161a; }
+    .wt-num  { font: 500 10.5px "JetBrains Mono", ui-monospace, monospace; fill: #6b7380; }
+    .wt-node { font: 500 13px "Outfit", system-ui, sans-serif; fill: #14161a; }
+    .wt-sub  { font: 400 10.5px "Outfit", system-ui, sans-serif; fill: #66707f; }
+    .wt-note { font: 500 12px "Outfit", system-ui, sans-serif; fill: #c44d1a; }
+  </style>
+
+  <text x="14" y="26" class="wt-head">Costumes are cataloged once and reused across scenes</text>
+
+  <rect x="14" y="54" width="156" height="82" rx="7" fill="#f4f3ef" stroke="#d9d6cc"/>
+  <text x="26" y="74" class="wt-num">01 · deterministic</text>
+  <text x="26" y="96" class="wt-node">Seed catalog</text>
+  <text x="26" y="114" class="wt-sub">dedupe + CONTINUED</text>
+  <text x="26" y="128" class="wt-sub">scene inheritance</text>
+
+  <path d="M 170 95 L 194 95" fill="none" stroke="#9aa1ad" stroke-width="1.5" stroke-dasharray="2.5 3" marker-end="url(#w-arr-g)"/>
+
+  <rect x="198" y="54" width="156" height="82" rx="7" fill="#fdece3" stroke="#e4a183"/>
+  <text x="210" y="74" class="wt-num" style="fill:#b94a1c">02 · optional LLM</text>
+  <text x="210" y="96" class="wt-node">Wardrobe analysis</text>
+  <text x="210" y="114" class="wt-sub">unique looks &amp;</text>
+  <text x="210" y="128" class="wt-sub">continuity groups</text>
+
+  <path d="M 354 95 L 378 95" fill="none" stroke="#d4551f" stroke-width="1.5" stroke-dasharray="2.5 3" marker-end="url(#w-arr-o)"/>
+
+  <rect x="382" y="54" width="156" height="82" rx="7" fill="#fdece3" stroke="#e4a183"/>
+  <text x="394" y="74" class="wt-num" style="fill:#b94a1c">03 · image</text>
+  <text x="394" y="96" class="wt-node">Garment plate</text>
+  <text x="394" y="114" class="wt-sub">one clean image</text>
+  <text x="394" y="128" class="wt-sub">per reusable item</text>
+
+  <path d="M 538 95 L 562 95" fill="none" stroke="#d4551f" stroke-width="1.5" stroke-dasharray="2.5 3" marker-end="url(#w-arr-o)"/>
+
+  <rect x="566" y="54" width="156" height="82" rx="7" fill="#fdece3" stroke="#e4a183"/>
+  <text x="578" y="74" class="wt-num" style="fill:#b94a1c">04 · image edit</text>
+  <text x="578" y="96" class="wt-node">Virtual try-on</text>
+  <text x="578" y="114" class="wt-sub">cast face + garment</text>
+  <text x="578" y="128" class="wt-sub">reused per pairing</text>
+
+  <path d="M 722 95 L 746 95" fill="none" stroke="#0b5f63" stroke-width="1.5" stroke-dasharray="2.5 3" marker-end="url(#w-arr-t)"/>
+
+  <rect x="750" y="54" width="156" height="82" rx="7" fill="#e8f4f4" stroke="#0b5f63"/>
+  <text x="762" y="74" class="wt-num" style="fill:#0b5f63">05 · generation</text>
+  <text x="762" y="96" class="wt-node">Scene lock</text>
+  <text x="762" y="114" class="wt-sub">text → prompt</text>
+  <text x="762" y="128" class="wt-sub">try-on → Image N</text>
+
+  <path d="M 198 148 L 198 160 L 722 160 L 722 148" fill="none" stroke="#d4551f" stroke-width="1.3"/>
+  <text x="460" y="180" text-anchor="middle" class="wt-note">Explicit user clicks only — opening Step 5 makes 0 paid calls</text>
+</svg>
+</figure>
+<ol><li><strong>Deterministic seed</strong> — existing costume text becomes deduplicated catalog records, and <code>CONTINUED</code> / <code>CONTINUOUS</code> scenes inherit the previous assignment.</li><li><strong>Optional wardrobe LLM</strong> — finds unique looks, screenplay evidence, accessories, and cross-scene continuity groups.</li><li><strong>Catalog image</strong> — one clean garment image per reusable item.</li><li><strong>Virtual try-on</strong> — character likeness plus garment produces a reusable per-character wardrobe plate.</li><li><strong>Generation lock</strong> — the text description enters the prompt; the try-on enters the ordered reference images.</li></ol>
+<p><strong>Cost control.</strong> Planning, catalog images, and try-ons are separate explicit actions. Opening the Wardrobe step makes no paid call. Mutations are serialized per project so double clicks cannot charge twice or lose state.</p>
+</section>
+
+<section id="05--runtime--the-lifecycle-of-one-beat"><h2><span class="num">05</span>Runtime — the lifecycle of one beat</h2>
+<p>Generation runs sequentially per beat so the accepted result of one beat can carry continuity into the next.</p>
+<figure class="diagram">
+<svg viewBox="0 0 920 374" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Lifecycle of one beat during generation">
+  <defs>
+    <marker id="b-arr-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 2 1.5 L 8 5 L 2 8.5" fill="none" stroke="#9aa1ad" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="b-arr-o" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 2 1.5 L 8 5 L 2 8.5" fill="none" stroke="#d4551f" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="b-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 2 1.5 L 8 5 L 2 8.5" fill="none" stroke="#0b5f63" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+  <style>
+    .bt-head { font: 600 15px "Outfit", system-ui, sans-serif; fill: #14161a; }
+    .bt-subh { font: 400 11.5px "Outfit", system-ui, sans-serif; fill: #5c6370; }
+    .bt-step { font: 500 10px "JetBrains Mono", ui-monospace, monospace; fill: #6b7380; }
+    .bt-node { font: 500 12.5px "Outfit", system-ui, sans-serif; fill: #14161a; }
+    .bt-sub  { font: 400 10.5px "Outfit", system-ui, sans-serif; fill: #66707f; }
+    .bt-edge { font: 500 10.5px "Outfit", system-ui, sans-serif; }
+  </style>
+
+  <text x="14" y="24" class="bt-head">Lifecycle of one beat during generation</text>
+  <text x="14" y="44" class="bt-subh">Sequential per beat so accepted frames can carry continuity into the next shot</text>
+
+  <!-- Main horizontal row -->
+  <rect x="14" y="68" width="144" height="68" rx="7" fill="#f4f3ef" stroke="#d9d6cc"/>
+  <text x="26" y="87" class="bt-step">01 · reconcile</text>
+  <text x="26" y="106" class="bt-node">Load beat state</text>
+  <text x="26" y="122" class="bt-sub">assets &amp; locks</text>
+
+  <path d="M 158 102 L 188 102" fill="none" stroke="#9aa1ad" stroke-width="1.4" stroke-dasharray="2.5 3" marker-end="url(#b-arr-g)"/>
+
+  <rect x="192" y="68" width="152" height="68" rx="7" fill="#fdece3" stroke="#e4a183"/>
+  <text x="204" y="87" class="bt-step" style="fill:#b94a1c">02 · LLM (cached)</text>
+  <text x="204" y="106" class="bt-node">Beat planner</text>
+  <text x="204" y="122" class="bt-sub">plan cached by hash</text>
+
+  <path d="M 344 102 L 374 102" fill="none" stroke="#d4551f" stroke-width="1.4" stroke-dasharray="2.5 3" marker-end="url(#b-arr-o)"/>
+
+  <rect x="378" y="68" width="156" height="68" rx="7" fill="#f4f3ef" stroke="#d9d6cc"/>
+  <text x="390" y="87" class="bt-step">03 · deterministic</text>
+  <text x="390" y="106" class="bt-node">Prompt compiler</text>
+  <text x="390" y="122" class="bt-sub">brief + Image 1..N</text>
+
+  <path d="M 534 102 L 564 102" fill="none" stroke="#9aa1ad" stroke-width="1.4" stroke-dasharray="2.5 3" marker-end="url(#b-arr-g)"/>
+
+  <rect x="568" y="68" width="150" height="68" rx="7" fill="#fdece3" stroke="#e4a183"/>
+  <text x="580" y="87" class="bt-step" style="fill:#b94a1c">04 · image API</text>
+  <text x="580" y="106" class="bt-node">Image provider</text>
+  <text x="580" y="122" class="bt-sub">candidate pixels</text>
+
+  <path d="M 718 102 L 748 102" fill="none" stroke="#d4551f" stroke-width="1.4" stroke-dasharray="2.5 3" marker-end="url(#b-arr-o)"/>
+
+  <rect x="752" y="68" width="154" height="68" rx="7" fill="#fdece3" stroke="#d4551f"/>
+  <text x="764" y="87" class="bt-step" style="fill:#b94a1c">05 · vision check</text>
+  <text x="764" y="106" class="bt-node">Vision verifier</text>
+  <text x="764" y="122" class="bt-sub">checklist + faces</text>
+
+  <!-- Branch row -->
+  <rect x="378" y="192" width="156" height="64" rx="7" fill="#ffffff" stroke="#c8ccd4" stroke-dasharray="4 3"/>
+  <text x="390" y="212" class="bt-step">stop for human</text>
+  <text x="390" y="231" class="bt-node">Pending review</text>
+  <text x="390" y="246" class="bt-sub">flag in /feedback</text>
+
+  <rect x="568" y="192" width="150" height="64" rx="7" fill="#fff7f2" stroke="#d4551f" stroke-dasharray="4 3"/>
+  <text x="580" y="212" class="bt-step" style="fill:#b94a1c">bounded repair</text>
+  <text x="580" y="231" class="bt-node">Targeted edit</text>
+  <text x="580" y="246" class="bt-sub">failed = Image 1</text>
+
+  <rect x="752" y="192" width="154" height="64" rx="7" fill="#e8f4f4" stroke="#0b5f63"/>
+  <text x="764" y="212" class="bt-step" style="fill:#0b5f63">all checks pass</text>
+  <text x="764" y="231" class="bt-node">Accepted still</text>
+  <text x="764" y="246" class="bt-sub">promoted with receipt</text>
+
+  <!-- Branch arrows -->
+  <path d="M 829 136 L 829 188" fill="none" stroke="#0b5f63" stroke-width="1.5" stroke-dasharray="2.5 3" marker-end="url(#b-arr-t)"/>
+  <rect x="807" y="152" width="44" height="16" rx="4" fill="#ffffff"/>
+  <text x="829" y="164" text-anchor="middle" class="bt-edge" fill="#0b5f63">pass</text>
+
+  <path d="M 790 136 L 790 162 Q 790 168 784 168 L 692 168 Q 686 168 686 174 L 686 188" fill="none" stroke="#d4551f" stroke-width="1.5" stroke-dasharray="2.5 3" marker-end="url(#b-arr-o)"/>
+  <rect x="697" y="159" width="84" height="16" rx="4" fill="#ffffff"/>
+  <text x="739" y="171" text-anchor="middle" class="bt-edge" fill="#c44d1a">critical defect</text>
+
+  <path d="M 624 192 L 624 140" fill="none" stroke="#d4551f" stroke-width="1.5" stroke-dasharray="2.5 3" marker-end="url(#b-arr-o)"/>
+  <rect x="596" y="157" width="56" height="16" rx="4" fill="#ffffff"/>
+  <text x="624" y="169" text-anchor="middle" class="bt-edge" fill="#c44d1a">re-verify</text>
+
+  <path d="M 568 224 L 538 224" fill="none" stroke="#9aa1ad" stroke-width="1.4" stroke-dasharray="2.5 3" marker-end="url(#b-arr-g)"/>
+  <text x="553" y="216" text-anchor="middle" class="bt-edge" fill="#66707f">cap</text>
+
+  <!-- Bottom disk & audit rail -->
+  <rect x="14" y="294" width="892" height="66" rx="10" fill="#faf9f6" stroke="#e6e4de"/>
+  <text x="28" y="314" class="bt-step">atomic disk writes &amp; provenance (never stores API keys)</text>
+
+  <rect x="28" y="324" width="194" height="26" rx="5" fill="#ffffff" stroke="#dcdad2"/>
+  <text x="125" y="341" text-anchor="middle" class="bt-sub">Candidate image per attempt</text>
+
+  <rect x="238" y="324" width="212" height="26" rx="5" fill="#ffffff" stroke="#dcdad2"/>
+  <text x="344" y="341" text-anchor="middle" class="bt-sub">Signed attempt receipt</text>
+
+  <rect x="466" y="324" width="204" height="26" rx="5" fill="#ffffff" stroke="#dcdad2"/>
+  <text x="568" y="341" text-anchor="middle" class="bt-sub">Append-only cost ledger (fsync)</text>
+
+  <rect x="686" y="324" width="206" height="26" rx="5" fill="#e8f4f4" stroke="#8ec2c4"/>
+  <text x="789" y="341" text-anchor="middle" class="bt-sub" style="fill:#0b5f63">Resumable beat checkpoint</text>
+
+  <path d="M 456 256 L 456 290" fill="none" stroke="#c8ccd4" stroke-width="1.2" stroke-dasharray="2 3" marker-end="url(#b-arr-g)"/>
+  <path d="M 643 256 L 643 290" fill="none" stroke="#c8ccd4" stroke-width="1.2" stroke-dasharray="2 3" marker-end="url(#b-arr-g)"/>
+  <path d="M 829 256 L 829 290" fill="none" stroke="#8ec2c4" stroke-width="1.2" stroke-dasharray="2 3" marker-end="url(#b-arr-t)"/>
+</svg>
+</figure>
+
+<h3 id="generation-policy">Generation policy</h3>
+<p>Every prompt includes a shared policy block covering beat scope, single instant, exact dialogue, identity and wardrobe locks, plausible anatomy and physics, no future action, and no unverified acceptance. A validated flashback, insert, or sub-location overrides a coarse scene tag so the prompt never mixes contradictory backdrops.</p>
+
+<h3 id="ordered-references--every-image-has-one-declared-job">Ordered references — every image has one declared job</h3>
+<p>Reference images are assembled in priority order and capped by <code>PREPRO_MAX_IMAGE_REFS</code> (default 5):</p>
+<ol><li>Repair source, when repairing</li><li>Active-character virtual try-on plates</li><li>Uploaded cast likeness portraits</li><li>Explicit geography plates</li><li>Accepted same-sequence continuity frames (scored for active cast, immediate action, and establishing geography), then location references</li></ol>
+<p>Each reference's role is written into the prompt (<code>Image 1: …</code>) and the receipt. Movie-look stills compile to <strong>text clauses</strong> by default so reference actors never replace your cast; set <code>PREPRO_LOOK_REFS_AS_IMAGES=1</code> to also pass them as image inputs. For crowded repairs where a target plus four or more face references exceed the provider cap, one accepted multi-character continuity frame is retained to preserve group layout, wardrobe, scale, and geography while remaining slots go to identities needing correction.</p>
+
+<h3 id="bounded-repair">Bounded repair</h3>
+<p>Repair runs inside Generate, not as a separate job. Only <em>critical</em> failures trigger it: wrong-beat or adjacent-beat staging, named-principal cast count, scripted speaker or silence rules, likeness, location, dialogue/action text, wardrobe, side-specific accessories, shot size/framing, hands/anatomy, world physics, single-frame composition, required prop count/state/ownership/placement, or a byte-identical duplicate of another beat's accepted still.</p>
+<p>Cast scope checks every visible person including backgrounds, reflections, portraits, and screens (tracking required flat portraits/screens separately so they never turn into live duplicates). Performance checks permit an open speaking mouth only on the scripted on-camera speaker, keep visible listeners closed-mouth, and enforce closed mouths on silent beats without suppressing scripted laughter. Verifier image inputs default to <code>detail: high</code> (or <code>original</code> via <code>OPENAI_VERIFY_IMAGE_DETAIL=original</code> on models that support it). A likeness failure with no attached likeness photo stops for review instead of burning another call. Automatic attempts are capped by <code>PREPRO_MAX_AUTOMATIC_ATTEMPTS</code> (default 2, max 5).</p>
+<p>A scene run does not abort later beats when one beat fails or stays pending review. It records that beat as unresolved, excludes its unverified pixels from continuity references, continues with accepted stills, and finishes the audit as <code>completed_with_errors</code>. When manual repair later resumes that beat, the prior failed verifier findings are restored as repair constraints. Local defects edit the failed candidate; full-frame reuse of another beat's staging switches to a fresh composition.</p>
+<p><strong>Second-pass review.</strong> Review completion is tracked independently from initial generation acceptance. An accepted still that passes a review pass is logged as <code>verified_unchanged</code> with its SHA-256 and dimensions — no image call runs and no pixels change. A focused repair preserves the original pre-review still as an immutable backup. Quality-first review batches cap at ten beats (shrinking to one when needed); independent read-only checks may fan out up to three lanes, while verification, installation, checkpoints, and ledger writes remain sequential.</p>
+
+<h3 id="provider-fallback">Provider fallback</h3>
+<p>Generation walks <code>PREPRO_IMAGE_FALLBACK_CHAIN</code> (default <code>openai,grok,pollinations,cursor</code>):</p>
+<div class="table-wrap"><table><thead><tr><th>Provider</th><th>Transport</th><th>Notes</th></tr></thead><tbody><tr><td>OpenAI</td><td>OpenAI Images API (generate &amp; edit)</td><td>Reference images use edit mode with high input fidelity</td></tr><tr><td>Grok (xAI)</td><td>OpenAI-compatible endpoint</td><td>Text-to-image fallback</td></tr><tr><td>Pollinations</td><td>Public HTTP, no key</td><td>Free text-to-image fallback (no reference images)</td></tr><tr><td>Cursor</td><td>Local handoff queue</td><td>Not an HTTP API; fulfilled locally by a Cursor agent when enabled</td></tr><tr><td>Gemini</td><td>Placeholder</td><td>Not wired yet</td></tr></tbody></table></div>
+<p>Placeholder or stub images are never accepted as real stills. A safety-moderated request is treated as terminal: its receipt records the moderation code, preserves any prior accepted still, and stops the fallback chain instead of routing around the safety block.</p>
+</section>
+
+<section id="06--agentic-engineering-patterns"><h2><span class="num">06</span>Agentic engineering patterns</h2>
+<p>ScriptBox is built as a deterministic harness around narrow model calls rather than an open-ended autonomous loop. Each pattern below maps directly to a mechanism enforced at runtime.</p>
+<figure class="diagram">
+<svg viewBox="0 0 920 250" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Nested inner automatic repair loop and outer human-in-the-loop review">
+  <defs>
+    <marker id="lp-arr-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 2 1.5 L 8 5 L 2 8.5" fill="none" stroke="#9aa1ad" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="lp-arr-o" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 2 1.5 L 8 5 L 2 8.5" fill="none" stroke="#d4551f" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="lp-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 2 1.5 L 8 5 L 2 8.5" fill="none" stroke="#0b5f63" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+  <style>
+    .lp-head { font: 600 15px "Outfit", system-ui, sans-serif; fill: #14161a; }
+    .lp-grp  { font: 500 10.5px "JetBrains Mono", ui-monospace, monospace; fill: #6b7380; }
+    .lp-node { font: 500 12.5px "Outfit", system-ui, sans-serif; fill: #14161a; }
+    .lp-sub  { font: 400 10.5px "Outfit", system-ui, sans-serif; fill: #66707f; }
+    .lp-edge { font: 500 10.5px "Outfit", system-ui, sans-serif; }
+  </style>
+
+  <text x="14" y="24" class="lp-head">Two nested loops: a bounded automatic repair loop inside a human review loop</text>
+
+  <!-- Inner automatic loop box -->
+  <rect x="14" y="42" width="600" height="190" rx="10" fill="#faf9f6" stroke="#e6e4de"/>
+  <text x="28" y="61" class="lp-grp">inner loop · automatic (capped at PREPRO_MAX_AUTOMATIC_ATTEMPTS, default 2, max 5)</text>
+
+  <rect x="28" y="78" width="160" height="62" rx="7" fill="#f4f3ef" stroke="#d9d6cc"/>
+  <text x="108" y="102" text-anchor="middle" class="lp-node">Structured retrieval</text>
+  <text x="108" y="119" text-anchor="middle" class="lp-sub">beat, locks &amp; refs</text>
+
+  <path d="M 188 109 L 216 109" fill="none" stroke="#9aa1ad" stroke-width="1.4" stroke-dasharray="2.5 3" marker-end="url(#lp-arr-g)"/>
+
+  <rect x="220" y="78" width="174" height="62" rx="7" fill="#fdece3" stroke="#e4a183"/>
+  <text x="307" y="102" text-anchor="middle" class="lp-node">Generate / edit</text>
+  <text x="307" y="119" text-anchor="middle" class="lp-sub">brief + Image 1..N</text>
+
+  <path d="M 394 109 L 422 109" fill="none" stroke="#d4551f" stroke-width="1.4" stroke-dasharray="2.5 3" marker-end="url(#lp-arr-o)"/>
+
+  <rect x="426" y="78" width="172" height="62" rx="7" fill="#fdece3" stroke="#d4551f"/>
+  <text x="512" y="102" text-anchor="middle" class="lp-node">Vision critic</text>
+  <text x="512" y="119" text-anchor="middle" class="lp-sub">strict JSON verdict</text>
+
+  <!-- Inner feedback loop arrow -->
+  <path d="M 512 140 L 512 184 Q 512 192 504 192 L 315 192 Q 307 192 307 184 L 307 144" fill="none" stroke="#d4551f" stroke-width="1.5" stroke-dasharray="2.5 3" marker-end="url(#lp-arr-o)"/>
+  <rect x="330" y="180" width="160" height="22" rx="4" fill="#faf9f6"/>
+  <text x="410" y="195" text-anchor="middle" class="lp-edge" fill="#c44d1a">local edit or fresh retry</text>
+
+  <!-- Stop conditions note -->
+  <text x="126" y="217" class="lp-sub">Stops early on: pass · moderation block · missing likeness photo · verifier unavailable · cap</text>
+
+  <!-- Right side: Pass + Outer HITL loop -->
+  <rect x="668" y="46" width="238" height="62" rx="7" fill="#e8f4f4" stroke="#0b5f63"/>
+  <text x="787" y="71" text-anchor="middle" class="lp-node">Accepted still</text>
+  <text x="787" y="88" text-anchor="middle" class="lp-sub">enters continuity pool for next beat</text>
+
+  <rect x="668" y="138" width="238" height="72" rx="7" fill="#ffffff" stroke="#c8ccd4" stroke-dasharray="4 3"/>
+  <text x="787" y="162" text-anchor="middle" class="lp-node">Human-in-the-loop review</text>
+  <text x="787" y="179" text-anchor="middle" class="lp-sub">flag defects in /feedback, then</text>
+  <text x="787" y="194" text-anchor="middle" class="lp-sub">re-run with restored constraints</text>
+
+  <!-- Verifier -> Pass -->
+  <path d="M 598 96 L 632 96 Q 638 96 638 90 L 638 83 Q 638 77 644 77 L 664 77" fill="none" stroke="#0b5f63" stroke-width="1.5" stroke-dasharray="2.5 3" marker-end="url(#lp-arr-t)"/>
+  <text x="641" y="69" text-anchor="middle" class="lp-edge" fill="#0b5f63">pass</text>
+
+  <!-- Verifier -> HITL -->
+  <path d="M 598 122 L 632 122 Q 638 122 638 128 L 638 168 Q 638 174 644 174 L 664 174" fill="none" stroke="#9aa1ad" stroke-width="1.4" stroke-dasharray="2.5 3" marker-end="url(#lp-arr-g)"/>
+  <rect x="618" y="140" width="44" height="16" rx="4" fill="#ffffff"/>
+  <text x="640" y="152" text-anchor="middle" class="lp-edge" fill="#66707f">cap</text>
+
+  <!-- Outer HITL loop back arrow -->
+  <path d="M 787 210 L 787 234 Q 787 242 779 242 L 112 242 Q 104 242 104 234 L 104 144" fill="none" stroke="#66707f" stroke-width="1.3" stroke-dasharray="3 3" marker-end="url(#lp-arr-g)"/>
+  <rect x="498" y="233" width="234" height="16" rx="4" fill="#ffffff"/>
+  <text x="615" y="244" text-anchor="middle" class="lp-edge" fill="#5c6370">outer loop · manual repair only for flagged beat</text>
+</svg>
+</figure>
+<div class="table-wrap"><table><thead><tr><th>Pattern</th><th>How ScriptBox implements it</th></tr></thead><tbody><tr><td><strong>Bounded generator–verifier–repair loop</strong></td><td>Each beat runs an automatic inner loop (default 2 attempts, configurable up to 5): generate → vision critic → strategy switch (local edit keeping valid pixels vs. fresh generation on compositional reuse) → re-verify. Unresolved beats escalate to the outer human-in-the-loop review loop without regenerating accepted frames.</td></tr><tr><td><strong>Context engineering &amp; structured retrieval (not vector RAG)</strong></td><td>Continuity needs exact cast IDs, wardrobe locks, and scene state rather than fuzzy embedding chunks. Instead of a vector database, each beat assembles a tight, deterministic context window: current beat, immediate neighbors, active cast/wardrobe/physics locks, and scored, allow-listed prior accepted frames capped by <code>PREPRO_MAX_IMAGE_REFS</code>.</td></tr><tr><td><strong>Strict structured outputs &amp; local grounding</strong></td><td>Story analysis, per-beat planning, and vision verification use strict JSON Schema (<code>response_format: json_schema</code>). Local Python validation drops hallucinated character IDs, invalid cues, unavailable reference beats, and out-of-vocabulary shot sizes before prompt compilation.</td></tr><tr><td><strong>Prompt compilation &amp; rules-as-data</strong></td><td>Prompts are compiled from versioned JSON playbooks, local project overlays, and the validated beat plan into a sectioned brief with explicit multimodal reference slots (<code>Image 1..N</code>) and look-still-to-text distillation. Every active playbook and compiled prompt is SHA-256 hashed into the attempt receipt.</td></tr><tr><td><strong>Two-layer caching (content-hash + prompt caching)</strong></td><td>Locally, beat plans cache by <code>SHA-256(model, system prompt, context)</code>, story-analysis calls cache by request hash, and whole story packs cache by script hash so unchanged recomputes cost $0. At the provider layer, stable system and playbook prefixes enable API prompt caching, and the cost auditor reads <code>cached_tokens</code> to price cached vs. uncached input tokens separately.</td></tr><tr><td><strong>Model routing, guardrails &amp; spend caps</strong></td><td>Image requests route across a configurable fallback chain (<code>OpenAI → Grok → Pollinations → Cursor</code>), stop immediately on safety moderation (never routing around blocks), fail closed if the audit ledger cannot flush, and enforce hard per-run USD caps on video generation jobs.</td></tr><tr><td><strong>Observability &amp; offline eval harness</strong></td><td>Every paid call logs to an fsynced append-only ledger; each attempt saves a full provenance receipt; opt-in execution dumps (<code>SCRIPTBOX_EXECUTION_DUMPS=1</code>) snapshot stage inputs and outputs locally; and 379 offline unit tests validate planning, prompt compilation, repair logic, and security against a fictional fixture.</td></tr></tbody></table></div>
+</section>
+
+<section id="07--calls-per-beat"><h2><span class="num">07</span>Calls per beat</h2>
+<div class="table-wrap"><table><thead><tr><th>Path</th><th>Text / vision calls</th><th>Image calls</th><th>Total</th></tr></thead><tbody><tr><td>First pass, plan cached or disabled</td><td>1 (verify)</td><td>1</td><td>2</td></tr><tr><td>First pass, fresh plan</td><td>2 (plan + verify)</td><td>1</td><td>3</td></tr><tr><td>With one automatic repair</td><td>2–3</td><td>2</td><td>4–5</td></tr></tbody></table></div>
+<p>The studio shows this call budget before a run starts. Every call (including failed fallback requests) is fsynced to an append-only audit ledger with request metadata, token usage, and pricing from a dated snapshot. If the ledger cannot be written, paid calls stop immediately.</p>
+</section>
+
+<section id="08--runtime-model-concurrency-and-recovery"><h2><span class="num">08</span>Runtime model, concurrency and recovery</h2>
+<ul><li><strong>Process model.</strong> A single FastAPI/Uvicorn process serves the browser UI and JSON API. Generation requests are synchronous per beat; the UI steps through scenes one beat at a time.</li><li><strong>Single worker.</strong> Per-project generation and wardrobe locks, image-search sessions, and YouTube capture sessions live in process memory. Always run one worker (the container image enforces this).</li><li><strong>Resumability.</strong> Every generate call reconciles files on disk with project metadata first. Orphaned candidates from interrupted runs recover as <em>pending review</em>, never silently accepted. New runs resume from the first unresolved beat. Every rendered image is flushed atomically and re-read for byte-count and SHA-256 verification before advancing the checkpoint.</li><li><strong>Raster dimensions.</strong> Candidate dimensions are inspected before verification. A 1–2 px provider drift is normalized and logged; larger size or aspect-ratio mismatches are never silently stretched or cropped.</li><li><strong>Accepted-still history &amp; locks.</strong> Replacing an accepted still copies the previous bytes into content-addressed history first and records the backup hash in the receipt. Publication holds a per-beat cross-process lock and rejects late overlapping runs if another worker already updated the beat.</li><li><strong>Motion jobs.</strong> Video tasks take minutes, so Motion runs in one persistent background worker thread. Jobs survive restarts; an interrupted beat re-polls its provider task instead of paying twice. Motion state is stored separately behind a per-project lock so UI saves never overwrite worker updates.</li><li><strong>Provenance.</strong> Every attempt writes a receipt containing prompts, planner I/O, reference roles and hashes, provider parameters, checklist, verifier result, output hash, and an inventory hash of active playbooks. <strong>Credentials are never recorded.</strong></li></ul>
+</section>
+
+<section id="09--security-model"><h2><span class="num">09</span>Security model</h2>
+<div class="table-wrap"><table><thead><tr><th>Concern</th><th>Control</th></tr></thead><tbody><tr><td>API keys in git</td><td>Local environment files, key files, screenplay files, media (except README demo screenshots), and project data directories are gitignored and blocked by the pre-push secret guard.</td></tr><tr><td>Screenplay content in git</td><td>Code and committed playbooks stay generic; per-film data lives in local gitignored project storage. The secret guard also blocks staged lines matching project-configured private terms. Automated tests use a fictional fixture only.</td></tr><tr><td>API keys in container images</td><td>Container build ignores exclude environment files, drafts, exports, and PDFs. Hosted secrets come from platform environment variables.</td></tr><tr><td>API keys in logs/receipts</td><td>Receipts and audit events store request metadata, never keys. Keys are read from environment variables at call time only.</td></tr><tr><td>Public exposure</td><td>When hosted (Railway detected or <code>SCRIPTBOX_REQUIRE_AUTH=1</code>), the server refuses to start without <code>SCRIPTBOX_AUTH_PASSWORD</code> (12+ chars); every route except <code>/healthz</code> requires constant-time HTTP Basic auth.</td></tr><tr><td>Cross-origin calls</td><td>No CORS by default (same-origin UI). Opt in with <code>SCRIPTBOX_CORS_ORIGINS</code>.</td></tr><tr><td>Path traversal</td><td>Project IDs are regex-validated; asset and guide routes resolve paths and reject anything outside their allowed directory.</td></tr><tr><td>SSRF</td><td>Cast image downloads allow only public HTTP(S) hosts and cap downloads at 12 MB.</td></tr><tr><td>Upload limits</td><td>PDF uploads cap at 35 MB. Voice samples cap at 25 MB (header and streaming), 10 s–5 min, five per character, validated with ffprobe and re-encoded to strip metadata.</td></tr><tr><td>Voice samples (biometric)</td><td>Gitignored and blocked by the secret guard. Sent only to ElevenLabs. Cloning requires an explicit consent checkbox plus the attesting person's name and timestamp. Deleting a voice or character deletes the remote ElevenLabs voice first.</td></tr><tr><td>Motion spend</td><td>Starting a motion job requires explicit estimate confirmation (HTTP 409 otherwise) and enforces a hard per-run cap (<code>PREPRO_MOTION_MAX_USD_PER_RUN</code>) checked before every beat against actual ledger spend.</td></tr></tbody></table></div>
+</section>
+
+<section id="10--voice-and-motion"><h2><span class="num">10</span>Voice and motion</h2>
+<p>After stills are approved, the Motion step turns each beat into a short clip with Seedance 2.5 (BytePlus ModelArk, image-to-video with native audio) and gives each speaking character an ElevenLabs voice.</p>
+<ul><li><strong>Voices (Cast step).</strong> Per character: upload or record samples and clone them (consent required), design a voice from character notes, or choose a stock voice. Optional BytePlus portrait asset IDs enable a reference-mode fallback when moderation rejects a real-person first frame.</li><li><strong>Clean plate.</strong> Dialogue stills carry a drawn lower-third caption. A masked image edit removes it (verified by vision); if that fails, the frame crops above the band. Exact subtitles are burned back in at assembly.</li><li><strong>Audio routing per beat.</strong> <em>Ambient</em> without dialogue; <em>swap</em> when the speaker is on screen in a supported language (Seedance speaks for lip sync, then speech is converted to the character's voice); <em>overlay</em> for off-screen/V.O., wide shots, or unsupported languages (TTS sets clip duration, Seedance renders ambience); <em>native</em> when no character voice is configured; optional per-beat <em>lipsync</em> sends reference audio directly to Seedance.</li><li><strong>Assembly.</strong> Cuts either an animatic (stills) or a motion cut (approved clip, else latest ready clip, else still), normalized to 1280×720 / 24 fps / 48 kHz with matched loudness.</li><li><strong>Offline dry run.</strong> With <code>SCRIPTBOX_OFFLINE=1</code>, clips are local pan-and-zoom renders with placeholder tones so the full workflow can be tested without spending credits.</li></ul>
+</section>
+  </article>
+</main>
+<footer class="foot">ScriptBox · <a href="../README.md">README</a> · <a href="ARCHITECTURE.html">Architecture</a> · <a href="CODE_MAP.html">System &amp; API</a> · <a href="DEPLOYMENT.html">Run &amp; deploy</a></footer>
+<script>
+  if (location.protocol === "file:") {
+    document.querySelectorAll("[data-home]").forEach((a) => a.setAttribute("href", "../static/landing.html"));
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Running and deploying ScriptBox · ScriptBox</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&amp;family=Outfit:wght@300;400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="docs.css?v=2" />
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="ARCHITECTURE.html"><span class="mark">SB</span>ScriptBox docs</a>
+  <nav><a href="/landing" data-home>Homepage</a><a href="ARCHITECTURE.html">Architecture</a><a href="CODE_MAP.html">System &amp; API</a><a href="DEPLOYMENT.html" class="active" aria-current="page">Run &amp; deploy</a></nav>
+</header>
+<main>
+  <div class="hero">
+    <p class="eyebrow">Operations guide</p>
+    <h1>Running and deploying ScriptBox</h1>
+    <p class="lead">For the person who installs ScriptBox. Filmmakers use the browser after this is running; the filmmaker guide is on the <a href="/landing" data-home>homepage</a>. This page is how to run it on your machine, in Docker, and on Railway — and how the repo keeps API keys, screenplays, and private story rules out of GitHub.</p>
+  </div>
+  <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#1--run-locally">01 · Run locally</a></li><li><a href="#2--run-locally-in-docker">02 · Run locally in Docker</a></li><li><a href="#3--deploy-to-railway">03 · Deploy to Railway</a></li><li><a href="#4--keeping-credentials-out-of-github">04 · Keeping credentials out of GitHub</a></li><li><a href="#5--configuration-reference">05 · Configuration reference</a></li></ol></nav>
+  <article>
+<section id="1--run-locally"><h2><span class="num">01</span>Run locally</h2>
+<p><strong>Prerequisites:</strong> Python 3.10+ and, for video assembly and YouTube look frames, <code>ffmpeg</code> (<code>brew install ffmpeg</code> on macOS, <code>sudo apt install ffmpeg</code> on Debian/Ubuntu).</p>
+<pre class="code"><code>git clone git@github.com:santoshimz/screenwriting-tool.git
+cd screenwriting-tool
+
+python3 -m venv .venv
+source .venv/bin/activate            # Windows: .venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+
+cp .env.example .env                 # then edit .env — it is gitignored
+python server.py</code></pre>
+<p>Open <a href="http://127.0.0.1:8765/">http://127.0.0.1:8765/</a>.</p>
+<div class="table-wrap"><table><thead><tr><th>URL</th><th>What it is</th></tr></thead><tbody><tr><td><code>/</code></td><td>Project library</td></tr><tr><td><code>/edit?p=&lt;project-id&gt;</code></td><td>Screenplay editor</td></tr><tr><td><code>/prepro?p=&lt;project-id&gt;</code></td><td>Storyboard wizard</td></tr><tr><td><code>/feedback?p=&lt;project-id&gt;</code></td><td>Human still review &amp; repair brief export</td></tr><tr><td><code>/landing</code></td><td>Homepage for filmmakers &amp; agent builders</td></tr><tr><td><code>/guides/ARCHITECTURE.html</code></td><td>Architecture, code map &amp; deploy guides</td></tr><tr><td><code>/docs</code></td><td>FastAPI's interactive API explorer</td></tr></tbody></table></div>
+<p><strong>Which keys do you need?</strong> The writing tool needs none (and <code>SCRIPTBOX_OFFLINE=1</code> walks the entire storyboard pipeline without spending credits). For live AI storyboards:</p>
+<div class="table-wrap"><table><thead><tr><th>Feature</th><th>Needs</th></tr></thead><tbody><tr><td>Image generation, verification, story analysis, semantic planner, wardrobe analysis, look description</td><td><code>OPENAI_API_KEY</code> (with image credits)</td></tr><tr><td>Fallback image provider</td><td><code>XAI_API_KEY</code> (optional); Pollinations works without a key</td></tr><tr><td>Cast "Find images"</td><td><code>GOOGLE_CSE_API_KEY</code> + <code>GOOGLE_CSE_CX</code></td></tr><tr><td>Character voices (clone, design, TTS, voice changer)</td><td><code>ELEVENLABS_API_KEY</code> (optional)</td></tr><tr><td>Motion clips (Seedance 2.5)</td><td><code>ARK_API_KEY</code> (optional)</td></tr><tr><td>Make video / YouTube look frames</td><td><code>ffmpeg</code> on <code>PATH</code></td></tr></tbody></table></div>
+<p><strong>Other local commands</strong></p>
+<pre class="code"><code>.venv/bin/python -m unittest discover -s tests       # 379 tests, no network
+./scripts/restart_storyboard_ui.sh                   # restart the server on :8765</code></pre>
+<p>Data lives in <code>./drafts/</code> by default. Set <code>SCRIPTBOX_DATA_DIR</code> to keep it elsewhere.</p>
+<p><strong>Story pack.</strong> Rules that only apply to one screenplay are generated locally for each project on upload and recompute. Optional hand overrides can sit alongside them inside the project's local data folder and win over the generated rules. Both merge over the shared playbooks at runtime and are never committed.</p>
+</section>
+<section id="2--run-locally-in-docker"><h2><span class="num">02</span>Run locally in Docker</h2>
+<p>This is the same image Railway builds.</p>
+<pre class="code"><code>docker build -t scriptbox .
+docker run --rm -p 8080:8080 \
+  --env-file .env \
+  -v &quot;$PWD/drafts:/data&quot; \
+  scriptbox</code></pre>
+<p>Open <a href="http://localhost:8080/">http://localhost:8080/</a>. The <code>.env</code> file is passed at runtime and is never copied into the image (<code>.dockerignore</code> excludes it).</p>
+</section>
+<section id="3--deploy-to-railway"><h2><span class="num">03</span>Deploy to Railway</h2>
+<p>The repo already contains everything Railway needs:</p>
+<div class="table-wrap"><table><thead><tr><th>File</th><th>Role</th></tr></thead><tbody><tr><td><code>Dockerfile</code></td><td>Python 3.12 slim + ffmpeg; runs one Uvicorn worker on <code>$PORT</code></td></tr><tr><td><code>railway.json</code></td><td>Forces the Dockerfile builder, healthcheck on <code>/healthz</code>, restart on failure</td></tr><tr><td><code>.dockerignore</code></td><td>Keeps <code>.env</code>, <code>drafts/</code>, <code>output/</code>, PDFs and <code>.git</code> out of the image</td></tr></tbody></table></div>
+<blockquote><strong>Security:</strong> every storyboard endpoint can spend your OpenAI credits and read your scripts. On Railway the server <strong>refuses to start</strong> unless <code>SCRIPTBOX_AUTH_PASSWORD</code> (12+ characters) is set. The browser will then show a login prompt; the username defaults to <code>scriptbox</code>.</blockquote>
+<h3 id="31-dashboard-github-deploy">3.1 Dashboard (GitHub deploy)</h3>
+<ol><li>Push the repo to GitHub (see §4 first).</li><li>On <a href="https://railway.com" target="_blank" rel="noopener">railway.com</a>: <strong>New Project → Deploy from GitHub repo → <code>santoshimz/screenwriting-tool</code></strong>. Railway reads <code>railway.json</code> and builds the Dockerfile.</li><li><p>Open the service → <strong>Variables</strong> and add:</p><div class="table-wrap"><table><thead><tr><th>Variable</th><th>Value</th></tr></thead><tbody><tr><td><code>SCRIPTBOX_AUTH_PASSWORD</code></td><td>A long random password, e.g. output of <code>openssl rand -base64 24</code></td></tr><tr><td><code>OPENAI_API_KEY</code></td><td>Your OpenAI key</td></tr><tr><td><code>SCRIPTBOX_AUTH_USER</code></td><td>Optional (default <code>scriptbox</code>)</td></tr><tr><td><code>XAI_API_KEY</code>, <code>GOOGLE_CSE_API_KEY</code>, <code>GOOGLE_CSE_CX</code></td><td>Optional</td></tr><tr><td>Any <code>OPENAI_*</code> / <code>PREPRO_*</code> tuning variable from <code>.env.example</code></td><td>Optional</td></tr></tbody></table></div><p>Mark the key and password variables as <strong>sealed</strong> so their values can no longer be viewed in the dashboard or API.</p></li></ol>
+<ol><li><strong>Add a volume</strong> so projects survive redeploys: right-click the service (or use the command palette) → <strong>Attach volume</strong>, mount path <strong><code>/data</code></strong>. The image already sets <code>SCRIPTBOX_DATA_DIR=/data</code>. Without a volume, every redeploy wipes all projects and generated images.</li><li><strong>Settings → Networking → Generate Domain.</strong> Railway injects <code>PORT</code>; the app listens on it automatically.</li><li>Deploy. When the healthcheck on <code>/healthz</code> passes, open the domain and sign in.</li></ol>
+<p>Subsequent pushes to the connected branch redeploy automatically.</p>
+<h3 id="32-cli">3.2 CLI</h3>
+<pre class="code"><code>brew install railway                 # or: npm i -g @railway/cli
+railway login
+railway init                         # create a project (or `railway link` to an existing one)
+
+railway variables --set &quot;SCRIPTBOX_AUTH_PASSWORD=$(openssl rand -base64 24)&quot;
+railway variables --set &quot;OPENAI_API_KEY=sk-...&quot;   # paste in your terminal, never into a file in the repo
+
+railway up                           # build and deploy from the current folder
+railway volume add --mount-path /data
+railway domain                       # generate a public URL
+railway logs</code></pre>
+<p><code>railway up</code> uploads the working directory but skips gitignored files, so <code>.env</code>, <code>drafts/</code> and <code>output/</code> are not sent. <code>.dockerignore</code> is a second barrier.</p>
+<h3 id="33-verify-the-deployment">3.3 Verify the deployment</h3>
+<pre class="code"><code>curl -s https://&lt;your-domain&gt;/healthz                          # {&quot;status&quot;:&quot;ok&quot;}
+curl -s -o /dev/null -w &quot;%{http_code}\n&quot; https://&lt;your-domain&gt;/api/drafts   # 401
+curl -s -u scriptbox:&lt;password&gt; https://&lt;your-domain&gt;/api/drafts            # {&quot;drafts&quot;:[...]}</code></pre>
+<h3 id="34-hosting-limits-to-know-about">3.4 Hosting limits to know about</h3>
+<div class="table-wrap"><table><thead><tr><th>Topic</th><th>Detail</th></tr></thead><tbody><tr><td><strong>Replicas</strong></td><td>Keep <strong>one</strong> replica and one worker. Generation locks and search/YouTube sessions are in process memory.</td></tr><tr><td><strong>Long requests</strong></td><td>A beat generation (plan + image + verify + repair) is one synchronous request and can take minutes. Railway's proxy caps request duration (15 minutes at the time of writing); generate scene by scene rather than whole films in one click.</td></tr><tr><td><strong>Cursor fallback</strong></td><td>The <code>cursor</code> image fallback needs a local Cursor agent and does nothing on a server. Set <code>PREPRO_IMAGE_FALLBACK_CHAIN=openai,grok,pollinations</code> on Railway.</td></tr><tr><td><strong>YouTube look capture</strong></td><td>YouTube often blocks data-centre IPs. If it fails on Railway, upload look stills directly (Step 4 → upload).</td></tr><tr><td><strong>Costs</strong></td><td>Every paid call is written to the audit ledger in <code>/data/&lt;project&gt;/assets/audit/</code>. Check provider dashboards for failed-request billing.</td></tr><tr><td><strong>Motion (video)</strong></td><td>Motion jobs run in a background thread and resume after a redeploy, so they are not bound by the proxy's request limit. Clips cost roughly $0.30/s at 720p ($0.134/s at 480p); each job stops at <code>PREPRO_MOTION_MAX_USD_PER_RUN</code>. Generated clips and voice samples live on the <code>/data</code> volume and need space (a 5 s 720p clip is a few MB). The Docker image already includes ffmpeg.</td></tr><tr><td><strong>Seedance moderation</strong></td><td>ModelArk can refuse first frames that show real people. Register authorised portraits in the BytePlus console and enter their asset IDs per character (Cast step) to enable the reference-mode fallback.</td></tr><tr><td><strong>Backups</strong></td><td>Railway volumes support backups; enable them, or periodically download <code>/data</code>.</td></tr><tr><td><strong>Story pack</strong></td><td>Optional. The image ships only generic playbooks. To use your private rules on Railway, put the JSON files in <code>/data/_story_pack/</code> on the volume (for example through <code>railway ssh</code>); never add them to the repo.</td></tr><tr><td><strong>Codex board import</strong></td><td>Reads only from <code>output/</code> inside the container, which is empty in the image; it is a local-only feature.</td></tr></tbody></table></div>
+</section>
+<section id="4--keeping-credentials-out-of-github"><h2><span class="num">04</span>Keeping credentials out of GitHub</h2>
+<h3 id="what-protects-you">What protects you</h3>
+<div class="table-wrap"><table><thead><tr><th>Layer</th><th>Protection</th></tr></thead><tbody><tr><td>Code</td><td>No key is hardcoded. Every provider reads its key from the environment at call time (<code>os.environ</code>). Receipts and audit events never store keys.</td></tr><tr><td><code>.gitignore</code></td><td>Ignores keys (<code>.env</code>, every <code>.env.*</code> except <code>.env.example</code>, <code>*.pem</code>, <code>*.key</code>, credential JSON), user data (<code>drafts/</code>, <code>data/</code>, <code>output/</code>, <code>static/fixtures/</code>), screenplay files (<code>*.pdf</code>, <code>*.fdx</code>, <code>*.fountain</code>, <code>*.celtx</code>, <code>*.highland</code>, <code>*.doc(x)</code>, <code>*.rtf</code>), all images, video and audio (voice samples are biometric data) except <code>docs/readme-assets/</code>, and the local-only <code>deprecated/</code> folder.</td></tr><tr><td><code>scripts/check_secrets.sh</code></td><td>Run automatically by <code>scripts/push.sh</code> before committing. Fails if staged changes include any of the file types above (even when force-added), a key-shaped string (<code>sk-…</code>, <code>sk_…</code>, <code>xai-…</code>, <code>AKIA…</code>, <code>AIza…</code>, private keys) or the literal value of any <code>*KEY*</code>/<code>*SECRET*</code>/<code>*TOKEN*</code>/<code>*PASSWORD*</code> variable from your local <code>.env</code>.</td></tr><tr><td><code>.dockerignore</code></td><td>Keeps <code>.env</code> and private data out of container images.</td></tr><tr><td>Story pack</td><td>Screenplay names and rules live in the gitignored <code>drafts/_story_pack/</code>; the guard also blocks staged lines containing its <code>private_terms</code>.</td></tr><tr><td>Railway</td><td>Secrets live in (sealed) service variables, not in the repo.</td></tr></tbody></table></div>
+<h3 id="before-every-push">Before every push</h3>
+<pre class="code"><code>git check-ignore -v .env             # must print a .gitignore rule
+git add -A
+./scripts/check_secrets.sh           # must exit silently (local-only, gitignored)
+git status                           # eyeball the file list</code></pre>
+<p>Or simply use <code>./scripts/push.sh &quot;message&quot;</code>, which does the check for you and unstages everything if it fails.</p>
+<p>To make the check run on every <code>git commit</code> in your clone (optional, local only):</p>
+<pre class="code"><code>ln -s ../../scripts/check_secrets.sh .git/hooks/pre-commit</code></pre>
+<p>Also enable <strong>GitHub → Settings → Code security → Secret scanning → Push protection</strong> on the repository for a server-side safety net.</p>
+<h3 id="if-a-key-ever-reaches-github">If a key ever reaches GitHub</h3>
+<p>Deleting the file is not enough — the key stays in history and forks. <strong>Revoke the key immediately</strong> in the provider dashboard (OpenAI: <em>API keys → Revoke</em>), create a new one, update <code>.env</code> and Railway, and then clean history if needed.</p>
+</section>
+<section id="5--configuration-reference"><h2><span class="num">05</span>Configuration reference</h2>
+<p>All variables are optional unless noted. See <code>.env.example</code> for the full list.</p>
+<div class="table-wrap"><table><thead><tr><th>Variable</th><th>Default</th><th>Purpose</th></tr></thead><tbody><tr><td><code>SCRIPTBOX_AUTH_PASSWORD</code></td><td>—</td><td>Enables the login gate; <strong>required when hosted</strong></td></tr><tr><td><code>SCRIPTBOX_AUTH_USER</code></td><td><code>scriptbox</code></td><td>Login username</td></tr><tr><td><code>SCRIPTBOX_REQUIRE_AUTH</code></td><td>off</td><td>Force the gate outside Railway</td></tr><tr><td><code>SCRIPTBOX_DATA_DIR</code></td><td><code>./drafts</code> (<code>/data</code> in Docker)</td><td>Where all project data lives</td></tr><tr><td><code>SCRIPTBOX_STORY_PACK_DIR</code></td><td><code>&lt;data dir&gt;/_story_pack</code></td><td>Private screenplay-specific playbook overrides</td></tr><tr><td><code>SCRIPTBOX_CORS_ORIGINS</code></td><td>—</td><td>Comma-separated cross-origin allow-list</td></tr><tr><td><code>HOST</code> / <code>PORT</code></td><td><code>127.0.0.1</code> / <code>8765</code></td><td><code>python server.py</code> bind address</td></tr><tr><td><code>SCRIPTBOX_RELOAD</code></td><td><code>1</code></td><td>Auto-reload for <code>python server.py</code></td></tr><tr><td><code>OPENAI_API_KEY</code></td><td>—</td><td>OpenAI images, chat, vision</td></tr><tr><td><code>OPENAI_IMAGE_MODEL</code></td><td><code>gpt-image-2.5-sunburst</code></td><td>Image model</td></tr><tr><td><code>OPENAI_VERIFY_MODEL</code></td><td><code>gpt-4o-mini</code></td><td>Vision verifier (also default for look/summary models)</td></tr><tr><td><code>OPENAI_STORYBOARD_PLANNER_MODEL</code></td><td><code>gpt-5.6-terra</code></td><td>Semantic planner model</td></tr><tr><td><code>PREPRO_LLM_STORYBOARD_PLANNER</code></td><td><code>auto</code></td><td><code>0</code> for deterministic-only planning</td></tr><tr><td><code>PREPRO_DEFAULT_IMAGE_PROVIDER</code></td><td><code>auto</code></td><td><code>auto</code>, <code>openai</code>, <code>grok</code>, <code>pollinations</code>, <code>cursor</code></td></tr><tr><td><code>PREPRO_IMAGE_FALLBACK_CHAIN</code></td><td><code>openai,grok,pollinations,cursor</code></td><td>Provider order for <code>auto</code></td></tr><tr><td><code>PREPRO_MAX_IMAGE_REFS</code></td><td><code>5</code></td><td>Reference images per request (max 10)</td></tr><tr><td><code>PREPRO_MAX_AUTOMATIC_ATTEMPTS</code></td><td><code>2</code></td><td>Image attempts per beat including repair (max 5)</td></tr><tr><td><code>PREPRO_LOOK_REFS_AS_IMAGES</code></td><td>off</td><td>Also send movie-look stills as image inputs</td></tr><tr><td><code>XAI_API_KEY</code></td><td>—</td><td>Grok Imagine fallback</td></tr><tr><td><code>GOOGLE_CSE_API_KEY</code>, <code>GOOGLE_CSE_CX</code></td><td>—</td><td>Cast likeness search</td></tr><tr><td><code>ELEVENLABS_API_KEY</code></td><td>—</td><td>Character voices: clone, design, text-to-speech, voice changer</td></tr><tr><td><code>ELEVENLABS_TTS_MODEL</code> / <code>ELEVENLABS_STS_MODEL</code></td><td><code>eleven_v3</code> / <code>eleven_multilingual_sts_v2</code></td><td>Speech and voice-changer models</td></tr><tr><td><code>ELEVENLABS_USD_PER_1K_CHARS</code></td><td>estimate</td><td>Your plan's rate; makes voice costs exact in the ledger</td></tr><tr><td><code>ARK_API_KEY</code></td><td>—</td><td>Seedance 2.5 on BytePlus ModelArk (motion clips)</td></tr><tr><td><code>ARK_BASE_URL</code> / <code>SEEDANCE_MODEL</code></td><td>ap-southeast / <code>dreamina-seedance-2-5-260628</code></td><td>ModelArk region and model</td></tr><tr><td><code>SEEDANCE_USD_PER_M_TOKENS</code></td><td><code>10.70</code></td><td>Rate applied to returned tokens</td></tr><tr><td><code>PREPRO_MOTION_MAX_USD_PER_RUN</code></td><td><code>25</code></td><td>Hard spend cap per motion job</td></tr><tr><td><code>PREPRO_MOTION_POLL_S</code> / <code>PREPRO_MOTION_TIMEOUT_S</code></td><td><code>5</code> / <code>1800</code></td><td>Video task polling interval and timeout</td></tr><tr><td><code>OPENAI_CLEAN_PLATE_MODEL</code></td><td>image model</td><td>Masked edit that removes the subtitle band before motion</td></tr><tr><td><code>SCRIPTBOX_OFFLINE</code></td><td>off</td><td><code>1</code> for a credit-free dry run: local placeholder stills, no model or third-party calls</td></tr><tr><td><code>SCRIPTBOX_EXECUTION_DUMPS</code></td><td>off</td><td><code>1</code> dumps every storyboard stage to <code>execution_dumps/</code> (local debugging only; never on a hosted server)</td></tr></tbody></table></div>
+</section>
+  </article>
+</main>
+<footer class="foot">ScriptBox · <a href="../README.md">README</a> · <a href="ARCHITECTURE.html">Architecture</a> · <a href="CODE_MAP.html">System &amp; API</a> · <a href="DEPLOYMENT.html">Run &amp; deploy</a></footer>
+<script>
+  if (location.protocol === "file:") {
+    document.querySelectorAll("[data-home]").forEach((a) => a.setAttribute("href", "../static/landing.html"));
+  }
+</script>
+</body>
+</html>

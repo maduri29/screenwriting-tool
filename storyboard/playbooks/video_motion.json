@@ -1,0 +1,67 @@
+{
+  "camera_moves": {
+    "static": "locked-off camera with only a barely perceptible drift",
+    "pan": "slow, motivated pan following the action",
+    "tilt": "slow, motivated tilt",
+    "push-in": "slow push-in toward the subject",
+    "pull-out": "slow pull-out revealing more of the space",
+    "dolly": "smooth dolly move parallel to the action",
+    "tracking": "smooth tracking shot moving with the subject",
+    "handheld": "subtle handheld camera with natural breathing movement",
+    "steadicam": "fluid Steadicam glide"
+  },
+  "default_camera_move": "locked-off camera with only a barely perceptible drift",
+  "angle_phrases": {
+    "high angle": "seen from a high angle",
+    "low angle": "seen from a low angle",
+    "bird's-eye": "seen from directly overhead",
+    "dutch": "with a slight dutch tilt",
+    "ots": "over the shoulder"
+  },
+  "identity_clause": "Keep every face, hairstyle, costume, prop and the set exactly as in the first frame; natural, physically plausible motion; no morphing.",
+  "no_text_clause": "No on-screen text, subtitles, captions, logos or watermarks.",
+  "no_speech_clause": "Nobody speaks; only natural ambient sound and effects from the scene.",
+  "silent_speaker_clause": "The speaker talks naturally with subtle mouth movement, but there is no audible dialogue; only ambient sound.",
+  "dialogue_template": "{who} speaks in {language}, {delivery}{{{line}}}",
+  "lipsync_reference_clause": "@Image1 is the opening frame: keep its framing, set, people, costumes and lighting.",
+  "lipsync_faces_clause": "{refs} show the faces of the people in the scene.",
+  "lipsync_audio_clause": "Use @Audio1 for the speaker's voice, timbre, delivery and timing; lip shapes and jaw movement precisely match every word of @Audio1.",
+  "ambience_by_tag": {
+    "restaurant": "low murmur of diners and clinking cutlery",
+    "bar": "busy bar chatter and glasses",
+    "street": "distant traffic and street life",
+    "office": "quiet office hum, keyboards and air conditioning",
+    "hospital": "soft hospital corridor ambience",
+    "car": "muffled road noise inside the car",
+    "college": "students talking in the distance",
+    "kitchen": "kitchen sounds, a kettle, utensils",
+    "theater": "large hall reverb, rustling audience",
+    "court": "hushed courtroom ambience",
+    "wedding": "festive crowd and distant music",
+    "festival": "festive crowd and distant music",
+    "interior": "quiet room tone",
+    "exterior": "natural outdoor ambience"
+  },
+  "ambience_by_tod": {
+    "NIGHT": "night-time quiet",
+    "MORNING": "early morning calm",
+    "EVENING": "evening ambience"
+  },
+  "speech_words_per_second": 2.5,
+  "speech_padding_s": 1.0,
+  "overlay_offset_s": 0.4,
+  "overlay_tail_s": 0.6,
+  "min_duration_s": 4,
+  "max_duration_s": 30,
+  "action_default_s": 4,
+  "overlay_extensions": ["V.O.", "VO", "V/O", "O.S.", "OS", "O.C.", "OC", "PRE-LAP", "ON PHONE", "PHONE", "FILTERED", "ON RADIO", "ON TV", "INTO PHONE"],
+  "wide_shot_sizes": ["EWS", "WS", "ELS", "LS", "EXTREME WIDE", "WIDE"],
+  "seedance_speech_languages": ["zh", "en", "es", "id", "ms", "th", "ar", "pt", "vi", "ja", "ko"],
+  "sts_languages": ["en", "ja", "zh", "de", "hi", "fr", "ko", "pt", "it", "es", "id", "nl", "tr", "fil", "pl", "sv", "bg", "ro", "ar", "cs", "el", "fi", "hr", "ms", "sk", "da", "ta", "uk", "ru"],
+  "clean_plate": {
+    "band_fraction": 0.27,
+    "edit_prompt": "Remove the caption bar and every piece of text from the bottom of this film frame. Continue the scene naturally underneath: same set, floor, furniture, bodies, costumes and lighting. Change nothing outside the masked area.",
+    "check_prompt": "Look at this film frame. Reply with JSON {\"text_present\": true|false, \"faces_intact\": true|false}. text_present is true if any caption bar, subtitle, letters or words are visible. faces_intact is false if any face looks distorted or cut off."
+  },
+  "moderation_error_markers": ["sensitive", "moderation", "realperson", "real_person", "privacy", "portrait", "face"]
+}

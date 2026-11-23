@@ -1,0 +1,48 @@
+{
+  "packs": [
+    {
+      "id": "corporate-evening",
+      "match_space": [
+        "office"
+      ],
+      "match_tod": [
+        "EVENING",
+        "NIGHT"
+      ],
+      "prompt_clauses": [
+        "corporate evening light, fluorescent practicals cooling down",
+        "muted blues and greys, quiet tension"
+      ]
+    },
+    {
+      "id": "office-day",
+      "match_space": [
+        "office"
+      ],
+      "match_tod": [
+        "DAY"
+      ],
+      "prompt_clauses": [
+        "daytime office interiors, cool AC atmosphere",
+        "cubicle gossip energy under flat institutional light"
+      ]
+    },
+    {
+      "id": "fine-dining-night",
+      "match_space": [
+        "restaurant"
+      ],
+      "match_tod": [
+        "NIGHT"
+      ],
+      "prompt_clauses": [
+        "high-end restaurant night, warm practicals, specular glassware",
+        "ambient diners only at other tables in soft bokeh"
+      ]
+    }
+  ],
+  "default_clauses": [
+    "cinematic still, production-quality framing",
+    "natural skin tones, coherent lighting"
+  ]
+}

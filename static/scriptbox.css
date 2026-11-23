@@ -1,0 +1,214 @@
+/* ScriptBox shared design system — studio SaaS look */
+:root {
+  --ink: #14161a;
+  --ink-soft: #3a404c;
+  --muted: #6b7380;
+  --line: #d8dde5;
+  --line-strong: #b8c0cc;
+  --surface: rgba(255, 255, 255, 0.72);
+  --surface-solid: #fbfbfc;
+  --surface-raised: #ffffff;
+  --accent: #0b5f63;
+  --accent-deep: #08474a;
+  --accent-soft: #e4f1f1;
+  --gold: #9a7b2f;
+  --ok: #1f7a4c;
+  --bad: #b42318;
+  --danger-bg: #f8e8e6;
+  --danger-fg: #8f1f18;
+  --shadow: 0 1px 0 rgba(20, 22, 26, 0.04), 0 12px 40px rgba(20, 22, 26, 0.06);
+  --radius: 10px;
+  --font-display: "Cormorant Garamond", "Times New Roman", serif;
+  --font-ui: "Outfit", "Avenir Next", sans-serif;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Legacy aliases used by writing/edit pages */
+  --bg: #eef1f5;
+  --panel: #ffffff;
+  --border: #d8dde5;
+  --text: #14161a;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body.sb-body {
+  margin: 0;
+  font-family: var(--font-ui);
+  color: var(--ink);
+  line-height: 1.5;
+  min-height: 100vh;
+  background:
+    radial-gradient(1200px 600px at 8% -10%, rgba(11, 95, 99, 0.09), transparent 55%),
+    radial-gradient(900px 500px at 100% 0%, rgba(154, 123, 47, 0.07), transparent 50%),
+    linear-gradient(180deg, #eef1f5 0%, #e6eaef 48%, #e9edf2 100%);
+  background-attachment: fixed;
+}
+
+body.sb-body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.035;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  z-index: 0;
+}
+
+body.sb-body > *:not(.slideshow-overlay):not([data-overlay]):not(.modal-overlay) {
+  position: relative;
+  z-index: 1;
+}
+
+.sb-brand-mark {
+  font-family: var(--font-display);
+  font-size: 1.85rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--ink);
+  text-decoration: none;
+  line-height: 1;
+}
+
+.sb-brand-mark:hover {
+  color: var(--accent-deep);
+}
+
+.sb-brand-product {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.sb-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+  padding: 1.1rem 1.75rem 1rem;
+  border-bottom: 1px solid rgba(184, 192, 204, 0.65);
+  background: rgba(251, 251, 252, 0.82);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.sb-brand-row {
+  display: flex;
+  align-items: baseline;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.sb-topbar-actions {
+  margin-left: auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.sb-meta-link {
+  color: var(--muted);
+  text-decoration: none;
+  font-size: 0.88rem;
+  font-weight: 500;
+  transition: color 0.2s var(--ease);
+}
+
+.sb-meta-link:hover {
+  color: var(--accent);
+}
+
+.sb-btn,
+button.sb-btn {
+  cursor: pointer;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  padding: 0.62rem 1.1rem;
+  font-family: var(--font-ui);
+  font-size: 0.9rem;
+  font-weight: 600;
+  background: var(--surface-solid);
+  color: var(--ink);
+  transition: transform 0.18s var(--ease), background 0.18s var(--ease), border-color 0.18s var(--ease);
+}
+
+.sb-btn:hover:not(:disabled),
+button.sb-btn:hover:not(:disabled) {
+  border-color: var(--ink-soft);
+  transform: translateY(-1px);
+}
+
+.sb-btn.primary,
+button.sb-btn.primary,
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.sb-btn.primary:hover:not(:disabled),
+button.sb-btn.primary:hover:not(:disabled),
+button.primary:hover:not(:disabled) {
+  background: var(--accent-deep);
+  border-color: var(--accent-deep);
+}
+
+button.primary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.sb-field-label {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 0.4rem;
+}
+
+.sb-input,
+input.sb-input {
+  display: block;
+  width: 100%;
+  background: #fff;
+  border: 1px solid var(--line);
+  color: var(--ink);
+  border-radius: 8px;
+  padding: 0.6rem 0.8rem;
+  font-family: var(--font-ui);
+  font-size: 0.95rem;
+}
+
+.sb-input:focus,
+input.sb-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.sb-panel {
+  background: var(--surface-raised);
+  border: 1px solid rgba(184, 192, 204, 0.55);
+  border-radius: calc(var(--radius) + 2px);
+  box-shadow: var(--shadow);
+}
+
+.sb-display {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}

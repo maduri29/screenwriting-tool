@@ -1,0 +1,223 @@
+/* ScriptBox documentation pages — shares the app's design tokens (static/scriptbox.css). */
+:root {
+  --ink: #14161a;
+  --ink-soft: #3a404c;
+  --muted: #6b7380;
+  --line: #d8dde5;
+  --surface: #ffffff;
+  --paper: #f4f6f9;
+  --accent: #0b5f63;
+  --accent-deep: #08474a;
+  --accent-soft: #e4f1f1;
+  --gold: #9a7b2f;
+  --radius: 12px;
+  --font-display: "Cormorant Garamond", "Times New Roman", serif;
+  --font-ui: "Outfit", "Avenir Next", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --shadow: 0 1px 0 rgba(20, 22, 26, 0.04), 0 12px 40px rgba(20, 22, 26, 0.06);
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 84px; }
+
+body {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: 16px;
+  line-height: 1.65;
+  color: var(--ink);
+  background:
+    radial-gradient(1100px 520px at 6% -8%, rgba(11, 95, 99, 0.10), transparent 55%),
+    radial-gradient(900px 480px at 100% 0%, rgba(154, 123, 47, 0.08), transparent 50%),
+    var(--paper);
+}
+
+a { color: var(--accent); text-decoration: none; border-bottom: 1px solid rgba(11, 95, 99, 0.25); }
+a:hover { color: var(--accent-deep); border-bottom-color: var(--accent-deep); }
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.85rem clamp(1rem, 4vw, 3rem);
+  background: rgba(244, 246, 249, 0.86);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--line);
+}
+.brand { display: inline-flex; align-items: center; gap: 0.6rem; font-weight: 600; color: var(--ink); border: 0; white-space: nowrap; }
+.mark {
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #fff;
+  font-family: var(--font-display);
+  font-size: 1rem;
+  letter-spacing: 0.04em;
+}
+.topbar nav { display: flex; gap: 0.25rem; flex-wrap: nowrap; }
+.topbar nav a {
+  border: 0;
+  padding: 0.4rem 0.72rem;
+  border-radius: 999px;
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+.topbar nav a:hover { background: var(--accent-soft); color: var(--accent-deep); }
+.topbar nav a.active { background: var(--accent); color: #fff; }
+
+main { max-width: 1080px; margin: 0 auto; padding: 0 clamp(1rem, 4vw, 3rem) 4rem; }
+
+.hero { padding: clamp(2.5rem, 7vw, 5rem) 0 2rem; max-width: 820px; }
+.eyebrow {
+  margin: 0 0 0.75rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+h1 {
+  margin: 0 0 1rem;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: clamp(2.4rem, 5.5vw, 3.8rem);
+  line-height: 1.05;
+  letter-spacing: -0.01em;
+}
+.lead { margin: 0; font-size: 1.15rem; color: var(--ink-soft); font-weight: 300; }
+
+.toc {
+  margin: 0 0 2.5rem;
+  padding: 1.1rem 1.4rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+.toc p { margin: 0 0 0.5rem; font-size: 0.78rem; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+.toc ol { margin: 0; padding: 0; list-style: none; columns: 2 18rem; column-gap: 2rem; }
+.toc li { padding: 0.15rem 0; break-inside: avoid; }
+.toc a { border: 0; color: var(--ink-soft); }
+.toc a:hover { color: var(--accent); }
+
+section {
+  margin: 0 0 2rem;
+  padding: clamp(1.4rem, 3vw, 2.2rem);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 0.8rem;
+  margin: 0 0 1.1rem;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: clamp(1.6rem, 3vw, 2.1rem);
+  line-height: 1.15;
+}
+h2 .num {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--accent);
+  background: var(--accent-soft);
+  padding: 0.2rem 0.5rem;
+  border-radius: 6px;
+  transform: translateY(-0.25rem);
+}
+h3 { margin: 1.8rem 0 0.6rem; font-size: 1.12rem; font-weight: 600; }
+h4 { margin: 1.4rem 0 0.4rem; font-size: 1rem; font-weight: 600; color: var(--ink-soft); }
+p { margin: 0 0 1rem; }
+ul, ol { margin: 0 0 1rem; padding-left: 1.4rem; }
+li { margin: 0.25rem 0; }
+li > p { margin: 0.25rem 0; }
+strong { font-weight: 600; }
+
+code {
+  font-family: var(--font-mono);
+  font-size: 0.84em;
+  background: #f0f3f6;
+  border: 1px solid #e3e8ee;
+  border-radius: 5px;
+  padding: 0.05rem 0.35rem;
+  overflow-wrap: break-word;
+}
+pre.code {
+  margin: 0 0 1.2rem;
+  padding: 1rem 1.2rem;
+  background: #111418;
+  color: #e6e9ee;
+  border-radius: 10px;
+  overflow-x: auto;
+  font-size: 0.86rem;
+  line-height: 1.55;
+}
+pre.code code { background: none; border: 0; padding: 0; color: inherit; font-size: inherit; overflow-wrap: normal; }
+
+blockquote {
+  margin: 0 0 1.4rem;
+  padding: 1.1rem 1.4rem;
+  border-left: 3px solid var(--gold);
+  background: #fbf8f1;
+  border-radius: 0 10px 10px 0;
+  font-family: var(--font-display);
+  font-size: 1.3rem;
+  line-height: 1.4;
+  color: var(--ink);
+}
+
+.table-wrap { margin: 0 0 1.4rem; overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; }
+table { width: 100%; border-collapse: collapse; font-size: 0.93rem; }
+th, td { padding: 0.6rem 0.85rem; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+th { background: #f6f8fa; font-weight: 600; font-size: 0.82rem; letter-spacing: 0.03em; color: var(--ink-soft); white-space: nowrap; }
+tbody tr:last-child td { border-bottom: 0; }
+tbody tr:hover { background: #fafbfc; }
+
+.diagram {
+  margin: 0 0 1.6rem;
+  padding: 1.5rem 1.6rem 1.35rem;
+  background: #ffffff;
+  border: 1px solid #e2e4e9;
+  border-radius: 12px;
+  overflow-x: auto;
+}
+.diagram svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 0 auto;
+}
+.diagram figcaption {
+  margin: 0.9rem 0 0;
+  padding-top: 0.75rem;
+  border-top: 1px solid #eef0f3;
+  font-size: 0.84rem;
+  color: var(--muted);
+  text-align: left;
+}
+
+.foot {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 1.5rem clamp(1rem, 4vw, 3rem) 3rem;
+  color: var(--muted);
+  font-size: 0.88rem;
+  border-top: 1px solid var(--line);
+}
+
+@media (max-width: 640px) {
+  .topbar { flex-direction: column; align-items: flex-start; }
+  th { white-space: normal; }
+}

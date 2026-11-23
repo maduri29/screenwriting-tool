@@ -1,0 +1,5 @@
+{
+  "prefer_location_blocks": true,
+  "within_location_order_tod": ["MORNING", "DAY", "AFTERNOON", "EVENING", "NIGHT", "CONTINUOUS", "LATER"],
+  "actor_block_note": "Finish all scenes for an actor together when cast overlap allows"
+}

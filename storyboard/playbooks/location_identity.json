@@ -1,0 +1,226 @@
+{
+  "alias_groups": [
+    {
+      "canonical": "OFFICE",
+      "aliases": [
+        "OFFICE",
+        "CORPORATE BUILDING",
+        "CUBICLES",
+        "ANOTHER OFFICE"
+      ],
+      "space_tags": [
+        "office",
+        "interior"
+      ],
+      "visual_desc": "Corporate office floor with cubicles, monitors, fluorescent practicals"
+    },
+    {
+      "canonical": "RESTAURANT",
+      "aliases": [
+        "RESTAURANT",
+        "FINE DINING",
+        "HIGH-END RESTAURANT",
+        "UPSCALE RESTAURANT",
+        "DINNER TABLE"
+      ],
+      "space_tags": [
+        "restaurant",
+        "interior",
+        "dining"
+      ],
+      "visual_desc": "Upscale restaurant dining interior — other diners only at background tables"
+    },
+    {
+      "canonical": "APARTMENT",
+      "aliases": [
+        "APARTMENT",
+        "FLAT",
+        "HOUSE"
+      ],
+      "space_tags": [
+        "apartment",
+        "interior"
+      ],
+      "visual_desc": "Residential apartment interior"
+    },
+    {
+      "canonical": "CAR",
+      "aliases": [
+        "CAR",
+        "VEHICLE",
+        "LUXURY CAR",
+        "TAXI",
+        "CAB"
+      ],
+      "space_tags": [
+        "car",
+        "vehicle"
+      ],
+      "visual_desc": "Vehicle cabin interior"
+    },
+    {
+      "canonical": "HOSPITAL",
+      "aliases": [
+        "HOSPITAL"
+      ],
+      "space_tags": [
+        "hospital",
+        "interior"
+      ],
+      "visual_desc": "Hospital corridor/ward, clinical fluorescents"
+    },
+    {
+      "canonical": "COLLEGE",
+      "aliases": [
+        "COLLEGE",
+        "COLLEGE CAMPUS",
+        "EXAM HALL"
+      ],
+      "space_tags": [
+        "college",
+        "exterior",
+        "campus"
+      ],
+      "visual_desc": "College campus / exam hall institutional architecture"
+    },
+    {
+      "canonical": "ARTIST ROOM",
+      "aliases": [
+        "ARTIST ROOM"
+      ],
+      "space_tags": [
+        "backstage",
+        "interior"
+      ],
+      "visual_desc": "Backstage artist room, mirrors, harsh practicals"
+    },
+    {
+      "canonical": "THEATER",
+      "aliases": [
+        "THEATER",
+        "THEATRE"
+      ],
+      "space_tags": [
+        "theater",
+        "interior"
+      ],
+      "visual_desc": "Theater auditorium / stage"
+    },
+    {
+      "canonical": "STREETS",
+      "aliases": [
+        "STREETS",
+        "STREET",
+        "MARKET",
+        "ROAD",
+        "TOWN"
+      ],
+      "space_tags": [
+        "street",
+        "exterior"
+      ],
+      "visual_desc": "Urban streets / town exterior"
+    },
+    {
+      "canonical": "FARMHOUSE",
+      "aliases": [
+        "FARMHOUSE"
+      ],
+      "space_tags": [
+        "farmhouse",
+        "interior"
+      ],
+      "visual_desc": "Farmhouse interior"
+    },
+    {
+      "canonical": "COURT",
+      "aliases": [
+        "COURT ROOM",
+        "COURTROOM"
+      ],
+      "space_tags": [
+        "court",
+        "interior"
+      ],
+      "visual_desc": "Courtroom wood paneling, benches"
+    },
+    {
+      "canonical": "BAR",
+      "aliases": [
+        "BAR",
+        "PUB",
+        "LOUNGE"
+      ],
+      "space_tags": [
+        "bar",
+        "interior"
+      ],
+      "visual_desc": "Bar interior, neon and dark wood"
+    },
+    {
+      "canonical": "HOTEL",
+      "aliases": [
+        "HOTEL"
+      ],
+      "space_tags": [
+        "hotel",
+        "interior"
+      ],
+      "visual_desc": "Hotel room night"
+    },
+    {
+      "canonical": "KITCHEN",
+      "aliases": [
+        "KITCHEN"
+      ],
+      "space_tags": [
+        "kitchen",
+        "interior"
+      ],
+      "visual_desc": "Family kitchen interior"
+    },
+    {
+      "canonical": "LIVING ROOM",
+      "aliases": [
+        "MAIN LIVING ROOM",
+        "LIVING ROOM"
+      ],
+      "space_tags": [
+        "living",
+        "interior"
+      ],
+      "visual_desc": "Main living room interior"
+    },
+    {
+      "canonical": "WEDDING",
+      "aliases": [
+        "WEDDING"
+      ],
+      "space_tags": [
+        "wedding",
+        "interior",
+        "event"
+      ],
+      "visual_desc": "Wedding hall ceremony"
+    },
+    {
+      "canonical": "FESTIVAL",
+      "aliases": [
+        "FESTIVAL",
+        "FAIR",
+        "CARNIVAL",
+        "FAIRGROUND"
+      ],
+      "space_tags": [
+        "festival",
+        "exterior"
+      ],
+      "visual_desc": "Outdoor festival / fair exterior"
+    }
+  ],
+  "strip_patterns": [
+    "(?i)\\b(INT\\.?|EXT\\.?)\\b",
+    "(?i)\\b(DAY|NIGHT|EVENING|MORNING|AFTERNOON|CONTINUOUS|LATER)\\b",
+    "(?i)\\bTHE\\b"
+  ]
+}

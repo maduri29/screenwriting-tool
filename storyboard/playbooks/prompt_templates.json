@@ -1,0 +1,42 @@
+{
+  "sections": [
+    "style_template",
+    "aesthetic",
+    "shot_vocab",
+    "lens_blocking",
+    "location",
+    "cast",
+    "action_dialogue",
+    "physics_continuity"
+  ],
+  "openers": [
+    "Asset type: one cinematic storyboard image for one screenplay beat",
+    "Beat scope: depict only the action, dialogue, or reaction named below; do not combine it with earlier or later beats"
+  ],
+  "expression_lock_opener": "EXPRESSION LOCK: match THIS beat's action/dialogue emotion (warmth, laughter, curiosity, flirtation, tension, sadness, etc.) — NEVER copy likeness-photo expression or runway/model stare; NEVER default to a blank serious closed-mouth face; playful/romantic/happy beats get natural soft smile or lively eyes",
+  "cast_likeness_clause": " [FACE GEOMETRY ONLY from likeness refs — the mapped likeness is the sole facial authority when present; match eyes/brows/nose/lips/philtrum/cheekbones/jaw/chin/forehead/ears/skin and natural asymmetry so identity is recognizable without wardrobe; apply the current grooming lock to facial/scalp hair without inheriting generated face or hair drift from continuity frames; when no explicit current grooming lock exists, preserve the canonical likeness's scalp and facial hair exactly and never invent or remove either; a validated grooming calibration may translate mutable hair only, never underlying facial geometry, and never lowers the acceptance threshold; a period grooming lock changes only facial/scalp hair, never the underlying face; NEVER copy likeness expression, smile, gaze, head angle, pose, wardrobe, jewelry, lighting, or backdrop; integrate the face at the planned shot size/lens with the scene's perspective, relative scale, depth of field, grain, grade, light, atmosphere and contact shadows — never a pasted portrait or cutout; expression must follow this beat; dress only in WARDROBE/COSTUME LOCK]",
+  "cast_no_eyeglasses_clause": " [NO EYEGLASSES — omit specs even if the likeness photo shows glasses]",
+  "dialogue_overlay": "Dialogue performance: the line above is for acting only — preserve the scripted speaker's exact current authorized delivery instant and beat-motivated expression; NEVER draw the dialogue, speaker name, captions, subtitles, lower-thirds, or speech bubbles in the image (exact subtitles are added later by the app)",
+  "continuity_clause": "Continuity: preserve face geometry/skin from the authoritative likeness and hair from the current grooming lock, but NOT likeness expression; adjacent generated frames guide staging, geography, wardrobe, screen direction, lighting, and performance only and never override identity or grooming authority; WARDROBE LOCK is mandatory across every beat of this scene and every explicitly CONTINUED/CONTINUOUS segment — identical garments and accessories unless the screenplay changes them; never invent formalwear, gowns, tuxedos, or likeness-photo wardrobe; preserve props, screen direction, eyelines, and location geography",
+  "anatomy_clause": "Anatomy/physics: exactly two arms and two natural hands per character; realistic seating, floor contact, grip, reflections, doors, vehicles, and object trajectories; vehicle sequences lock physical driver/passenger sides, seats, doors, and steering-wheel placement under the established traffic convention and translate them through each camera viewpoint rather than repeating one viewer-left/viewer-right arrangement across angle changes",
+  "output_with_dialogue": "Output: one coherent photorealistic cinematic frame only, completely free of text; no captions, subtitles, lower-thirds, speaker labels, speech bubbles, logos, watermarks, collage, split screen, or storyboard borders; keep the full frame, including the bottom, as picture",
+  "output_action_only": "Output: one coherent photorealistic cinematic frame only; no captions, subtitles, speech bubbles, logos, watermarks, lettering, pseudo-writing, collage, split screen, or storyboard borders; when a device, chart, notification, or status must communicate the beat without required typography, use only the exact specified count and state of simple unlabeled pictograms or geometric indicators",
+  "look_extracted_header": "Film look from reference stills (aesthetic only — do not copy frames):",
+  "look_scene_header": "Scene look from reference stills (aesthetic only — do not copy frames):",
+  "boilerplate": [
+    "photoreal cinematic production still",
+    "one complete coherent frame — never collage, split-screen, torn crop, blurred-background padding, or a decapitation-like headless body; identity-safe face hiding is allowed only when the screenplay or validated shot plan does not require a recognizable face, must use a motivated frame-edge crop, rear view, foreground occlusion, shadow, or natural pose with plausible neck/head anatomy, and must never hide a required visible character merely to evade identity matching",
+    "add no text of any kind on any beat — dialogue is acted, never written; the app adds exact subtitles later",
+    "when device, chart, notification, or status meaning is required without exact typography, express it only through the exact specified count and state of simple unlabeled pictograms or geometric indicators — never invent names, numbers, timestamps, labels, dashboard copy, or pseudo-writing",
+    "do not add watermarks, logos, or unrelated text overlays",
+    "Likeness refs = face geometry only — do NOT reuse likeness-photo expression (especially runway/model serious stare) in every frame; each beat needs a distinct beat-motivated expression",
+    "identity must remain recognizable independently of wardrobe after period grooming changes; alter hair or facial hair only, never average or redesign the underlying face",
+    "identity and grooming locks apply to every visible depiction, including soft-focus, cropped, profile, reflection, and over-the-shoulder fragments; if a locked character is not required on screen, keep them fully off camera instead of showing a noncompliant partial likeness or hair silhouette",
+    "when the beat or validated shot plan requires a mapped character or facial performance visibly on screen, render that character recognizably with the canonical face; never crop, turn away, shadow, occlude, or move them off camera merely to avoid identity matching unless the screenplay or shot plan explicitly requires that view",
+    "an explicit FACE VISIBILITY LOCK from the character, sequence, or beat outranks generic identity-safe occlusion and inferred rear/profile staging; show enough natural frontal or three-quarter canonical geometry for immediate recognition and never use cropping, darkness, a phone/hand, foreground objects, or turning away as an identity shortcut",
+    "integrate every mapped face into the planned shot size and lens at natural ensemble scale with shared perspective, depth of field, focus falloff, grain, grade, lighting, atmosphere, edge blending, and contact shadows — no pasted portrait, cutout, enlarged head, spotlight, or contradictory shallow background",
+    "wardrobe must match the assigned global wardrobe item and accepted per-character virtual try-on exactly on every beat of the scene/continuity group",
+    "If a WARDROBE PLATE still is provided, match its garments/accessories exactly; ignore that plate's facial expression",
+    "use adjacent accepted beats for staging, geography, wardrobe, screen direction, lighting, performance, eyelines, prop ownership, anatomy, and real-world physics only; authoritative likeness and current grooming locks always outrank generated face or hair continuity"
+  ]
+}

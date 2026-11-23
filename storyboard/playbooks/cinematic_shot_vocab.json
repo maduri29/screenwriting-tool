@@ -1,0 +1,44 @@
+{
+  "shot_sizes": ["EWS", "WS", "FS", "MLS", "MS", "MCU", "CU", "ECU", "INSERT"],
+  "shot_size_glossary": {
+    "EWS": "Extreme Wide Shot — environment dominates; figure tiny",
+    "WS": "Wide Shot — full body + strong location context (establishing)",
+    "FS": "Full Shot — head to toe",
+    "MLS": "Medium Long Shot — knees-up / cowboy",
+    "MS": "Medium Shot — roughly waist-up; action + body language",
+    "MCU": "Medium Close-Up — chest/shoulders-up; face readable, some context",
+    "CU": "Close-Up — face fills frame",
+    "ECU": "Extreme Close-Up — eyes, mouth, or detail only",
+    "INSERT": "Insert — prop/detail cutaway (phone, napkin, spoon)"
+  },
+  "angles": ["eye-level", "high angle", "low angle", "bird's-eye", "dutch", "OTS"],
+  "movements": ["static", "pan", "tilt", "push-in", "pull-out", "dolly", "tracking", "handheld", "Steadicam"],
+  "coverage": ["establishing", "master", "single", "dirty single", "clean single", "OTS", "two-shot", "group", "POV", "reaction", "cutaway", "insert"],
+  "rules": [
+    {
+      "id": "new_scene_establishing",
+      "when": { "is_scene_open": true },
+      "assign": { "shot_size": "WS", "coverage": "establishing", "angle": "eye-level", "movement": "static" }
+    },
+    {
+      "id": "dialogue_single",
+      "when": { "has_dialogue": true },
+      "assign": { "shot_size": "MCU", "coverage": "single", "angle": "eye-level", "movement": "static" }
+    },
+    {
+      "id": "insert_prop",
+      "when": { "action_keywords": ["phone", "napkin", "spoon", "cutlery", "screen", "monitor"] },
+      "assign": { "shot_size": "INSERT", "coverage": "insert", "angle": "eye-level", "movement": "static" }
+    },
+    {
+      "id": "crowd_group",
+      "when": { "action_keywords": ["employees", "colleagues", "cluster", "surround"] },
+      "assign": { "shot_size": "MS", "coverage": "group", "angle": "eye-level", "movement": "static" }
+    },
+    {
+      "id": "default_action",
+      "when": { "has_action": true },
+      "assign": { "shot_size": "MS", "coverage": "master", "angle": "eye-level", "movement": "static" }
+    }
+  ]
+}

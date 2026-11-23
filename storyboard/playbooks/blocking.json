@@ -1,0 +1,103 @@
+{
+  "templates": [
+    {
+      "id": "leave_crowd",
+      "keywords": [
+        "leaving",
+        "elevator",
+        "surround",
+        "employees"
+      ],
+      "text": "Subject moves through surrounding group toward exit / elevator; crowd loses ground. Subject faces the path of travel and/or the people still pitching them — not a camera-smile portrait."
+    },
+    {
+      "id": "desk_cluster",
+      "keywords": [
+        "desk",
+        "colleagues",
+        "cluster"
+      ],
+      "text": "Subject seated at desk ANGLED TOWARD the standing colleague cluster; colleagues in the subject's eyeline in front/side; subject faces them while talking/listening — never a camera-facing portrait with the group behind their back."
+    },
+    {
+      "id": "family_table",
+      "keywords": [
+        "in-law",
+        "inlaws",
+        "mother-in-law",
+        "father-in-law",
+        "his parents",
+        "her parents"
+      ],
+      "space_tags": [
+        "restaurant",
+        "dining"
+      ],
+      "return_on_space_match": true,
+      "text": "Family dinner: open table axis so speakers face addressees across/around the table; eyelines meet; napkin/cutlery as tension props. No one faces away from the person speaking to them.",
+      "scene_require_keywords": [
+        "in-law",
+        "inlaws",
+        "mother-in-law",
+        "father-in-law",
+        "his parents",
+        "her parents"
+      ]
+    },
+    {
+      "id": "date_table",
+      "keywords": [
+        "restaurant",
+        "fine dining",
+        "clinking",
+        "glassware",
+        "jazz",
+        "table",
+        "dining",
+        "napkin",
+        "cutlery",
+        "porcelain"
+      ],
+      "space_tags": [
+        "restaurant",
+        "dining"
+      ],
+      "return_on_space_match": true,
+      "text": "Intimate two-top ACROSS the table (not side-by-side on one edge): keep each lead's frame-left / frame-right position on EVERY beat unless OTS/POV coverage motivates a temporary reverse; ambient patrons only at OTHER tables in soft bokeh — never seat extras/parents/strangers with the couple.",
+      "scene_forbid_keywords": [
+        "in-law",
+        "inlaws",
+        "mother-in-law",
+        "father-in-law",
+        "his parents",
+        "her parents"
+      ]
+    },
+    {
+      "id": "car_cabin",
+      "keywords": [
+        "drives",
+        "car",
+        "seatbelt",
+        "dashboard",
+        "steering",
+        "streetlight",
+        "overtakes",
+        "signal",
+        "way home",
+        "in the car"
+      ],
+      "match_car_cabin_beat": true,
+      "space_tags": [
+        "car",
+        "vehicle"
+      ],
+      "text": "Car cabin: driver at the wheel on the side that matches the setting's traffic; passenger seat as scripted; windshield forward; streetlight smear on glass at night; no restaurant-table blocking."
+    },
+    {
+      "id": "default",
+      "keywords": [],
+      "text": "Keep eyelines and screen direction consistent; face whoever the beat is interacting with; motivated blocking from action verbs."
+    }
+  ]
+}

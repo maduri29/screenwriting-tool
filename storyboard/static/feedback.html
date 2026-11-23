@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Image feedback · ScriptBox</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/scriptbox.css" />
+  <style>
+    .topbar {
+      display: grid; grid-template-columns: 1fr auto; gap: 0.5rem 1.5rem; align-items: center;
+      padding: 0.9rem 1.5rem;
+      border-bottom: 1px solid rgba(184, 192, 204, 0.65);
+      background: rgba(251, 251, 252, 0.9);
+      backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    }
+    .brand-row { display: flex; align-items: baseline; gap: 0.65rem; flex-wrap: wrap; }
+    .project-title { margin: 0.1rem 0 0; font-family: var(--font-display); font-size: 1.1rem; color: var(--ink-soft); }
+    .top-actions { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; justify-content: flex-end; }
+    .progress { min-width: 15rem; }
+    .progress-bar { height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; display: flex; }
+    .progress-bar .ok { background: var(--ok); }
+    .progress-bar .fix { background: var(--bad); }
+    .progress-text { font-size: 0.8rem; color: var(--muted); margin-top: 0.25rem; }
+    .status { font-size: 0.8rem; color: var(--muted); min-width: 6rem; text-align: right; }
+    .brief-box { display: flex; flex-direction: column; align-items: flex-end; gap: 0.2rem; }
+    .brief-label { font-size: 0.7rem; color: var(--muted); }
+
+    .layout { display: grid; grid-template-columns: 300px minmax(0, 1fr); align-items: start; }
+    aside {
+      position: sticky; top: 0; height: 100vh; overflow: auto;
+      border-right: 1px solid var(--line); background: rgba(251, 251, 252, 0.6);
+      padding: 1rem 0.85rem 2rem;
+    }
+    .filters { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.25rem; margin-bottom: 0.6rem; }
+    .filters button { padding: 0.35rem 0.2rem; font-size: 0.75rem; border-radius: 7px; border: 1px solid var(--line); background: var(--surface-raised); cursor: pointer; font-family: inherit; }
+    .filters button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+    aside .sb-input { width: 100%; margin-bottom: 0.6rem; }
+    .jump { width: 100%; margin-bottom: 0.9rem; }
+    .scene-item {
+      display: block; width: 100%; text-align: left; border: 1px solid transparent; background: none;
+      border-radius: 8px; padding: 0.45rem 0.55rem; cursor: pointer; font-family: inherit; color: var(--ink);
+    }
+    .scene-item:hover { background: var(--accent-soft); }
+    .scene-item.on { background: var(--surface-raised); border-color: var(--line-strong); box-shadow: var(--shadow); }
+    .scene-item .h { font-size: 0.82rem; font-weight: 600; line-height: 1.3; }
+    .scene-item .c { font-size: 0.72rem; color: var(--muted); display: flex; gap: 0.5rem; margin-top: 0.15rem; }
+    .scene-item .c .fixn { color: var(--bad); font-weight: 600; }
+    .scene-item .c .done { color: var(--ok); font-weight: 600; }
+
+    main { padding: 1.25rem 1.75rem 6rem; }
+    .scene-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem; }
+    .scene-head h1 { margin: 0; font-family: var(--font-display); font-size: 1.7rem; font-weight: 600; }
+    .scene-head .sub { color: var(--muted); font-size: 0.85rem; }
+    .scene-tools { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+    .empty { color: var(--muted); padding: 2rem 0; }
+
+    .beat {
+      display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(280px, 1fr); gap: 1.1rem;
+      background: var(--surface-raised); border: 1px solid var(--line); border-left: 4px solid var(--line-strong);
+      border-radius: var(--radius); padding: 0.85rem; margin-bottom: 1rem; box-shadow: var(--shadow);
+      scroll-margin-top: 1rem;
+    }
+    .beat.st-ok { border-left-color: var(--ok); }
+    .beat.st-fix { border-left-color: var(--bad); }
+    .beat.active { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .img-wrap { position: relative; aspect-ratio: 16 / 9; background: #11141a; border-radius: 7px; overflow: hidden; cursor: zoom-in; }
+    .img-wrap img { width: 100%; height: 100%; object-fit: contain; display: block; }
+    .img-wrap .none { color: #9aa3b1; display: grid; place-items: center; height: 100%; font-size: 0.9rem; cursor: default; }
+    .side { display: flex; flex-direction: column; gap: 0.6rem; min-width: 0; }
+    .meta { display: flex; gap: 0.55rem; align-items: center; font-size: 0.75rem; color: var(--muted); flex-wrap: wrap; }
+    .meta .ord { font-weight: 700; color: var(--ink); font-size: 0.85rem; }
+    .meta .kind { text-transform: uppercase; letter-spacing: 0.08em; font-size: 0.68rem; }
+    .meta .save { margin-left: auto; }
+    .meta .repaired { background: var(--accent); color: #fff; border-radius: 99px; padding: 0.1rem 0.5rem; font-weight: 600; }
+    .meta .save.err { color: var(--bad); }
+    .script { font-family: "Courier Prime", "Courier New", monospace; font-size: 0.88rem; line-height: 1.45; background: var(--surface-solid); border: 1px solid var(--line); border-radius: 7px; padding: 0.55rem 0.7rem; white-space: pre-wrap; }
+    .script .spk { display: block; font-weight: 700; letter-spacing: 0.04em; }
+    .cast { font-size: 0.75rem; color: var(--muted); }
+    .verdict { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; }
+    .verdict button { padding: 0.5rem; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--surface-raised); font-family: inherit; font-weight: 600; cursor: pointer; color: var(--ink); }
+    .verdict button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .st-ok .v-ok { background: var(--ok); border-color: var(--ok); color: #fff; }
+    .st-fix .v-fix { background: var(--bad); border-color: var(--bad); color: #fff; }
+    kbd { font-family: inherit; font-size: 0.66rem; border: 1px solid currentColor; border-radius: 4px; padding: 0 0.25rem; opacity: 0.6; margin-left: 0.3rem; }
+    .chips { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+    .chip { font-size: 0.72rem; padding: 0.22rem 0.55rem; border-radius: 99px; border: 1px solid var(--line-strong); background: var(--surface-raised); cursor: pointer; font-family: inherit; color: var(--ink-soft); }
+    .chip.on { background: var(--danger-bg); border-color: var(--bad); color: var(--danger-fg); font-weight: 600; }
+    .st-ok .chip.on { opacity: 0.55; }
+    .note { width: 100%; min-height: 4.2rem; resize: vertical; font-family: inherit; font-size: 0.85rem; border: 1px solid var(--line-strong); border-radius: 8px; padding: 0.5rem 0.6rem; background: #fff; }
+    .note:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+
+    .lightbox { position: fixed; inset: 0; background: rgba(8, 10, 14, 0.92); display: grid; place-items: center; z-index: 50; cursor: zoom-out; }
+    .lightbox img { max-width: 96vw; max-height: 92vh; }
+    .lightbox .cap { position: absolute; bottom: 1rem; left: 0; right: 0; text-align: center; color: #d7dbe2; font-size: 0.85rem; }
+    .hidden { display: none !important; }
+    dialog { border: 1px solid var(--line); border-radius: 12px; padding: 1.3rem 1.4rem; max-width: 40rem; width: calc(100vw - 2rem); box-shadow: var(--shadow); }
+    dialog::backdrop { background: rgba(20, 22, 26, 0.35); }
+    dialog h2 { margin: 0 0 0.5rem; font-family: var(--font-display); }
+    dialog code { display: block; word-break: break-all; background: var(--surface-solid); border: 1px solid var(--line); border-radius: 7px; padding: 0.5rem; font-size: 0.8rem; margin: 0.4rem 0 0.8rem; }
+    dialog .row { display: flex; gap: 0.5rem; justify-content: flex-end; flex-wrap: wrap; }
+    .help { position: fixed; right: 1rem; bottom: 1rem; z-index: 4; font-size: 0.72rem; color: var(--muted); background: rgba(251, 251, 252, 0.92); border: 1px solid var(--line); border-radius: 8px; padding: 0.4rem 0.6rem; }
+    @media (max-width: 980px) {
+      .layout { grid-template-columns: 1fr; }
+      aside { position: static; height: auto; max-height: 40vh; }
+      .beat { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body class="sb-body">
+  <header class="topbar">
+    <div>
+      <div class="brand-row">
+        <a class="sb-brand-mark" href="/">ScriptBox</a>
+        <span class="sb-brand-product">Image feedback</span>
+      </div>
+      <p class="project-title" id="projectTitle">Loading…</p>
+    </div>
+    <div class="top-actions">
+      <div class="progress">
+        <div class="progress-bar"><div class="ok" id="barOk"></div><div class="fix" id="barFix"></div></div>
+        <div class="progress-text" id="progressText"></div>
+      </div>
+      <a class="sb-meta-link" id="storyboardLink" href="/prepro">Storyboard</a>
+      <span class="status" id="status"></span>
+      <div class="brief-box" title="Rewritten after every change. Give this path to Codex.">
+        <div class="brief-label">Codex brief updates automatically</div>
+        <button type="button" class="primary" id="btnCopyBrief">Copy path for Codex</button>
+      </div>
+      <button type="button" class="sb-btn" id="btnExport" title="Keep a dated copy of the brief as it is now">Save snapshot</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside>
+      <div class="filters" id="filters">
+        <button type="button" data-f="all" class="on">All</button>
+        <button type="button" data-f="unreviewed">To review</button>
+        <button type="button" data-f="fix">Needs fix</button>
+        <button type="button" data-f="ok">Good</button>
+      </div>
+      <input class="sb-input" id="search" type="search" placeholder="Search heading, line, character…" />
+      <button type="button" class="sb-btn jump" id="btnNextUnreviewed">Next unreviewed beat →</button>
+      <nav id="sceneList" aria-label="Scenes"></nav>
+    </aside>
+    <main id="main"><p class="empty">Loading…</p></main>
+  </div>
+
+  <div class="lightbox hidden" id="lightbox"><img alt="" id="lightboxImg" /><div class="cap" id="lightboxCap"></div></div>
+
+  <dialog id="exportDialog">
+    <h2>Snapshot saved</h2>
+    <p id="exportSummary"></p>
+    <p style="margin:0;font-size:0.85rem;color:var(--muted)">Give Codex this file (rewritten after every change):</p>
+    <code id="exportLatest"></code>
+    <p style="margin:0;font-size:0.85rem;color:var(--muted)">Dated snapshot of the brief right now:</p>
+    <code id="exportPath"></code>
+    <div class="row">
+      <button type="button" class="sb-btn" id="btnCopyPath">Copy path</button>
+      <button type="button" class="sb-btn" id="btnDownload">Download JSON</button>
+      <button type="button" class="primary" id="btnCloseExport">Done</button>
+    </div>
+  </dialog>
+
+  <div class="help">J/K next/prev · G good · F needs fix · N note · O full image · U clear · [ ] scene</div>
+
+  <script>
+    const PID = new URLSearchParams(location.search).get('p') || '';
+    let DATA = null;
+    let FB = {};
+    let sceneId = new URLSearchParams(location.search).get('scene') || '';
+    let filter = 'all';
+    let query = '';
+    let activeId = '';
+    let lastBrief = null;
+    const saving = {};
+    const pendingNotes = new Map();
+
+    const $ = (id) => document.getElementById(id);
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const api = (path, extra = '') => `${path}?project_id=${encodeURIComponent(PID)}${extra}`;
+    const setStatus = (msg) => { $('status').textContent = msg || ''; };
+    const statusOf = (id) => (FB[id] || {}).status || 'unreviewed';
+    const entryOf = (id) => FB[id] || { status: 'unreviewed', categories: [], note: '' };
+
+    async function request(url, opts) {
+      const res = await fetch(url, opts);
+      const text = await res.text();
+      let data;
+      try { data = JSON.parse(text); } catch { data = { detail: text }; }
+      if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail || data));
+      return data;
+    }
+    const sendJson = (url, body, method = 'POST') =>
+      request(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+    function beatsOfScene(id) { return DATA.beats.filter((b) => b.sequence_id === id); }
+    function matches(b) {
+      if (!query) return true;
+      const hay = `${b.speaker} ${b.dialogue} ${b.action} ${b.characters.join(' ')} ${b.id}`.toLowerCase();
+      return hay.includes(query);
+    }
+    function needsLook(b) { return statusOf(b.id) === 'unreviewed' || b.repaired_since_feedback; }
+
+    function visibleBeats() {
+      const pass = (b) => filter === 'all' || (filter === 'unreviewed' ? needsLook(b) : statusOf(b.id) === filter);
+      return beatsOfScene(sceneId).filter((b) => pass(b) && matches(b));
+    }
+
+    function renderProgress() {
+      const counts = { ok: 0, fix: 0, unreviewed: 0 };
+      DATA.beats.forEach((b) => { counts[statusOf(b.id)] += 1; });
+      const total = DATA.beats.length || 1;
+      $('barOk').style.width = `${(counts.ok / total) * 100}%`;
+      $('barFix').style.width = `${(counts.fix / total) * 100}%`;
+      $('progressText').textContent = `${counts.ok + counts.fix} of ${DATA.beats.length} reviewed · ${counts.fix} to fix`;
+    }
+
+    function sceneCounts(id) {
+      const list = beatsOfScene(id);
+      const fix = list.filter((b) => statusOf(b.id) === 'fix').length;
+      const reviewed = list.filter((b) => statusOf(b.id) !== 'unreviewed').length;
+      return { total: list.length, fix, reviewed };
+    }
+
+    function sceneCountsText(c) { return `${c.total} beats · ${c.reviewed} reviewed · ${c.fix} to fix`; }
+
+    function renderSceneList() {
+      const q = query;
+      const html = DATA.scenes.map((s) => {
+        const list = beatsOfScene(s.id);
+        if (q && !s.heading.toLowerCase().includes(q) && !list.some(matches)) return '';
+        if (filter !== 'all' && !list.some((b) => statusOf(b.id) === filter)) return '';
+        const c = sceneCounts(s.id);
+        const done = c.reviewed === c.total && c.total > 0;
+        return `<button type="button" class="scene-item ${s.id === sceneId ? 'on' : ''}" data-id="${esc(s.id)}">
+          <div class="h">${s.number}. ${esc(s.heading)}</div>
+          <div class="c"><span class="${done ? 'done' : ''}">${c.reviewed}/${c.total} reviewed</span>${c.fix ? `<span class="fixn">${c.fix} to fix</span>` : ''}</div>
+        </button>`;
+      }).join('');
+      $('sceneList').innerHTML = html || '<p class="empty">No scenes match.</p>';
+      $('sceneList').querySelectorAll('.scene-item').forEach((el) => el.addEventListener('click', () => openScene(el.dataset.id)));
+    }
+
+    function scriptHtml(b) {
+      if (b.dialogue) return `<span class="spk">${esc(b.speaker)}</span>${esc(b.dialogue)}`;
+      return esc(b.action || '(no screenplay text)');
+    }
+
+    function cardHtml(b) {
+      const e = entryOf(b.id);
+      const thumb = `${api('/api/prepro/feedback/thumb', `&shot_id=${encodeURIComponent(b.id)}&w=960&v=${b.image_version}`)}`;
+      const chips = DATA.categories.map((c) =>
+        `<button type="button" class="chip ${e.categories.includes(c.id) ? 'on' : ''}" data-cat="${esc(c.id)}" title="${esc(c.hint)}" ${b.has_still ? '' : 'disabled'}>${esc(c.label)}</button>`
+      ).join('');
+      return `<article class="beat st-${statusOf(b.id)}" data-id="${esc(b.id)}" id="beat-${esc(b.id)}">
+        <div class="img-wrap">${b.has_still ? `<img src="${esc(thumb)}" alt="${esc(b.id)}" loading="lazy" decoding="async" />` : '<div class="none">No image yet</div>'}</div>
+        <div class="side">
+          <div class="meta"><span class="ord">#${esc(b.beat_order)}</span><span class="kind">${esc(b.beat_kind)}</span><span>${esc(b.id)}</span>${b.repaired_since_feedback ? '<span class="repaired" title="This image changed after your feedback. Mark it good, or Needs fix again to send it back to Codex.">Repaired · check again</span>' : ''}<span class="save"></span></div>
+          <div class="script">${scriptHtml(b)}</div>
+          ${b.characters.length ? `<div class="cast">In frame: ${esc(b.characters.join(', '))}</div>` : ''}
+          <div class="verdict">
+            <button type="button" class="v-ok" ${b.has_still ? '' : 'disabled'}>Looks good<kbd>G</kbd></button>
+            <button type="button" class="v-fix" ${b.has_still ? '' : 'disabled'}>Needs fix<kbd>F</kbd></button>
+          </div>
+          <div class="chips">${chips}</div>
+          <textarea class="note" rows="3" maxlength="4000" placeholder="What should Codex change? e.g. her left hand has six fingers; keep the framing, match the jacket from the previous beat" ${b.has_still ? '' : 'disabled'}>${esc(e.note)}</textarea>
+        </div>
+      </article>`;
+    }
+
+    function renderMain() {
+      const scene = DATA.scenes.find((s) => s.id === sceneId);
+      if (!scene) { $('main').innerHTML = '<p class="empty">Pick a scene.</p>'; return; }
+      const list = visibleBeats();
+      const c = sceneCounts(scene.id);
+      $('main').innerHTML = `
+        <div class="scene-head">
+          <div>
+            <div class="sub">Scene ${scene.number} of ${DATA.scenes.length}</div>
+            <h1>${esc(scene.heading)}</h1>
+            <div class="sub" id="sceneCounts">${sceneCountsText(c)}</div>
+          </div>
+          <div class="scene-tools">
+            <button type="button" class="sb-btn" id="btnPrevScene">← Previous scene</button>
+            <button type="button" class="sb-btn" id="btnMarkRest" title="Every beat in this scene you haven't reviewed becomes Looks good">Mark the rest good</button>
+            <button type="button" class="sb-btn" id="btnNextScene">Next scene →</button>
+          </div>
+        </div>
+        ${list.length ? list.map(cardHtml).join('') : '<p class="empty">No beats in this scene match the filter.</p>'}`;
+      $('btnPrevScene').onclick = () => stepScene(-1);
+      $('btnNextScene').onclick = () => stepScene(1);
+      $('btnMarkRest').onclick = markRestGood;
+      $('main').querySelectorAll('.beat').forEach(bindCard);
+      if (!list.some((b) => b.id === activeId)) activeId = list[0]?.id || '';
+      highlight(false);
+    }
+
+    function bindCard(card) {
+      const id = card.dataset.id;
+      card.addEventListener('click', (ev) => { if (!ev.target.closest('button, textarea')) { activeId = id; highlight(false); } });
+      card.querySelector('.img-wrap img')?.addEventListener('click', () => openLightbox(id));
+      card.querySelector('.v-ok')?.addEventListener('click', () => { activeId = id; setVerdict(id, 'ok'); });
+      card.querySelector('.v-fix')?.addEventListener('click', () => { activeId = id; setVerdict(id, 'fix'); card.querySelector('.note').focus(); });
+      card.querySelectorAll('.chip').forEach((chip) => chip.addEventListener('click', () => {
+        activeId = id;
+        const e = { ...entryOf(id) };
+        const cats = new Set(e.categories);
+        cats.has(chip.dataset.cat) ? cats.delete(chip.dataset.cat) : cats.add(chip.dataset.cat);
+        e.categories = [...cats];
+        if (cats.size) e.status = 'fix';
+        update(id, e);
+      }));
+      const note = card.querySelector('.note');
+      let timer = null;
+      note?.addEventListener('focus', () => { activeId = id; highlight(false); });
+      note?.addEventListener('input', () => {
+        clearTimeout(timer);
+        pendingNotes.set(id, note);
+        timer = setTimeout(() => {
+          pendingNotes.delete(id);
+          const e = { ...entryOf(id), note: note.value };
+          if (note.value.trim() && e.status !== 'fix') e.status = 'fix';
+          update(id, e);
+        }, 600);
+      });
+      note?.addEventListener('blur', () => {
+        clearTimeout(timer);
+        pendingNotes.delete(id);
+        if (note.value !== entryOf(id).note) {
+          const e = { ...entryOf(id), note: note.value };
+          if (note.value.trim() && e.status !== 'fix') e.status = 'fix';
+          update(id, e);
+        }
+      });
+    }
+
+    function patchCard(id) {
+      const card = document.getElementById(`beat-${id}`);
+      if (!card) return;
+      const e = entryOf(id);
+      card.classList.remove('st-ok', 'st-fix', 'st-unreviewed');
+      card.classList.add(`st-${statusOf(id)}`);
+      card.querySelectorAll('.chip').forEach((chip) => chip.classList.toggle('on', e.categories.includes(chip.dataset.cat)));
+    }
+
+    function setVerdict(id, status) {
+      const e = { ...entryOf(id), status: statusOf(id) === status ? 'unreviewed' : status };
+      update(id, e);
+    }
+
+    function update(id, entry) {
+      FB[id] = { status: entry.status, categories: entry.categories || [], note: entry.note || '' };
+      const beat = DATA.beats.find((b) => b.id === id);
+      if (beat) beat.repaired_since_feedback = false;
+      document.querySelector(`#beat-${CSS.escape(id)} .repaired`)?.remove();
+      patchCard(id);
+      renderProgress();
+      renderSceneList();
+      if ($('sceneCounts')) $('sceneCounts').textContent = sceneCountsText(sceneCounts(sceneId));
+      save(id);
+    }
+
+    async function save(id) {
+      const card = document.getElementById(`beat-${id}`);
+      const label = card?.querySelector('.save');
+      if (saving[id]) { saving[id] = 'again'; return; }
+      saving[id] = true;
+      if (label) { label.textContent = 'Saving…'; label.classList.remove('err'); }
+      try {
+        const e = entryOf(id);
+        const res = await sendJson(api('/api/prepro/feedback/beat', `&shot_id=${encodeURIComponent(id)}`),
+          { status: e.status, categories: e.categories, note: e.note }, 'PUT');
+        if (res.entry && Object.keys(res.entry).length) FB[id] = { ...FB[id], updated_at: res.entry.updated_at };
+        else if (statusOf(id) === 'unreviewed' && !e.categories.length && !e.note) delete FB[id];
+        const again = saving[id] === 'again';
+        saving[id] = false;
+        if (again) return save(id);
+        if (label) label.textContent = 'Saved';
+        setStatus('');
+      } catch (err) {
+        saving[id] = false;
+        if (label) { label.textContent = 'Not saved'; label.classList.add('err'); }
+        setStatus(String(err.message || err));
+      }
+    }
+
+    async function markRestGood() {
+      const ids = beatsOfScene(sceneId).filter((b) => b.has_still && statusOf(b.id) === 'unreviewed').map((b) => b.id);
+      if (!ids.length) { setStatus('Nothing left to review in this scene'); return; }
+      try {
+        const res = await sendJson(api('/api/prepro/feedback/mark-ok'), { shot_ids: ids });
+        FB = res.feedback || FB;
+        setStatus(`${res.changed} beats marked good`);
+        renderProgress(); renderSceneList(); renderMain();
+      } catch (err) { setStatus(String(err.message || err)); }
+    }
+
+    function openScene(id, focusId) {
+      sceneId = id;
+      activeId = focusId || '';
+      const url = new URL(location.href);
+      url.searchParams.set('scene', id);
+      history.replaceState(null, '', url);
+      renderSceneList();
+      renderMain();
+      if (!focusId) window.scrollTo({ top: 0 });
+      else highlight(true);
+      document.querySelector('.scene-item.on')?.scrollIntoView({ block: 'nearest' });
+    }
+
+    function stepScene(delta) {
+      const i = DATA.scenes.findIndex((s) => s.id === sceneId);
+      const next = DATA.scenes[i + delta];
+      if (next) openScene(next.id);
+    }
+
+    function highlight(scroll) {
+      document.querySelectorAll('.beat.active').forEach((el) => el.classList.remove('active'));
+      const card = document.getElementById(`beat-${activeId}`);
+      if (!card) return;
+      card.classList.add('active');
+      if (scroll) card.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }
+
+    function moveActive(delta) {
+      const list = visibleBeats();
+      const i = list.findIndex((b) => b.id === activeId);
+      const next = list[i + delta];
+      if (next) { activeId = next.id; highlight(true); }
+      else if (delta > 0) { stepScene(1); }
+      else { stepScene(-1); }
+    }
+
+    function nextUnreviewed() {
+      const order = DATA.beats;
+      const start = Math.max(0, order.findIndex((b) => b.id === activeId));
+      const pick = [...order.slice(start + 1), ...order.slice(0, start + 1)]
+        .find((b) => b.has_still && needsLook(b));
+      if (!pick) { setStatus('Every beat with an image has been reviewed'); return; }
+      if (filter !== 'all' && filter !== 'unreviewed') setFilter('all');
+      query = ''; $('search').value = '';
+      openScene(pick.sequence_id, pick.id);
+    }
+
+    function setFilter(f) {
+      filter = f;
+      $('filters').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.f === f));
+      renderSceneList();
+      renderMain();
+    }
+
+    function openLightbox(id) {
+      const b = DATA.beats.find((x) => x.id === id);
+      if (!b?.has_still) return;
+      const version = DATA.beats.find((b) => b.id === id)?.image_version || 0;
+      $('lightboxImg').src = `${api('/api/prepro/asset', `&path=${encodeURIComponent(`shots/${id}/selected.png`)}&v=${version}`)}`;
+      $('lightboxCap').textContent = `#${b.beat_order} · ${b.dialogue ? `${b.speaker}: ${b.dialogue}` : b.action}`;
+      $('lightbox').classList.remove('hidden');
+    }
+    function closeLightbox() { $('lightbox').classList.add('hidden'); $('lightboxImg').removeAttribute('src'); }
+
+    async function exportBrief() {
+      const btn = $('btnExport');
+      btn.disabled = true;
+      setStatus('Exporting…');
+      try {
+        const pending = document.activeElement?.classList?.contains('note') ? document.activeElement : null;
+        pending?.blur();
+        await new Promise((r) => setTimeout(r, 150));
+        const res = await sendJson(api('/api/prepro/feedback/export'), {});
+        lastBrief = res.brief;
+        const s = res.brief.review_summary;
+        $('exportSummary').textContent = `${res.count} ${res.count === 1 ? 'beat needs' : 'beats need'} repair. Reviewed ${s.reviewed} of ${s.total} (${s.ok} good).`;
+        $('exportLatest').textContent = res.latest_path;
+        $('exportPath').textContent = res.path;
+        $('exportDialog').showModal();
+        setStatus('');
+      } catch (err) { setStatus(String(err.message || err)); }
+      finally { btn.disabled = false; }
+    }
+
+    document.addEventListener('keydown', (ev) => {
+      if (!$('lightbox').classList.contains('hidden')) { if (ev.key === 'Escape' || ev.key.toLowerCase() === 'o') closeLightbox(); return; }
+      if ($('exportDialog').open) return;
+      const typing = ev.target.matches('textarea, input');
+      if (typing) {
+        if (ev.key === 'Escape') ev.target.blur();
+        if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) { ev.preventDefault(); ev.target.blur(); moveActive(1); }
+        return;
+      }
+      if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+      const k = ev.key.toLowerCase();
+      const b = DATA?.beats.find((x) => x.id === activeId);
+      if (k === 'j' || ev.key === 'ArrowDown') { ev.preventDefault(); moveActive(1); }
+      else if (k === 'k' || ev.key === 'ArrowUp') { ev.preventDefault(); moveActive(-1); }
+      else if (k === ']') stepScene(1);
+      else if (k === '[') stepScene(-1);
+      else if (!b?.has_still) return;
+      else if (k === 'g') { if (statusOf(b.id) !== 'ok') setVerdict(b.id, 'ok'); moveActive(1); }
+      else if (k === 'f') { ev.preventDefault(); if (statusOf(b.id) !== 'fix') setVerdict(b.id, 'fix'); document.querySelector(`#beat-${CSS.escape(b.id)} .note`)?.focus(); }
+      else if (k === 'n') { ev.preventDefault(); document.querySelector(`#beat-${CSS.escape(b.id)} .note`)?.focus(); }
+      else if (k === 'u') { update(b.id, { status: 'unreviewed', categories: [], note: '' }); renderMain(); }
+      else if (k === 'o') openLightbox(b.id);
+    });
+
+    $('filters').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => setFilter(b.dataset.f)));
+    let searchTimer = null;
+    $('search').addEventListener('input', () => {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => { query = $('search').value.trim().toLowerCase(); renderSceneList(); renderMain(); }, 200);
+    });
+    $('btnNextUnreviewed').onclick = nextUnreviewed;
+    $('btnExport').onclick = exportBrief;
+    $('lightbox').onclick = closeLightbox;
+    $('btnCloseExport').onclick = () => $('exportDialog').close();
+    $('btnCopyBrief').onclick = async () => {
+      try { await navigator.clipboard.writeText(DATA.brief_path); setStatus('Path copied; paste it into Codex'); }
+      catch { window.prompt('Copy this path for Codex:', DATA.brief_path); }
+    };
+    $('btnCopyPath').onclick = async () => {
+      try { await navigator.clipboard.writeText($('exportLatest').textContent); setStatus('Path copied'); }
+      catch { setStatus('Copy failed; select the path instead'); }
+    };
+    $('btnDownload').onclick = () => {
+      if (!lastBrief) return;
+      const blob = new Blob([JSON.stringify(lastBrief, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `codex_repair_brief_${PID}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    };
+    function flushPendingNotes() {
+      // keepalive lets the request finish after the tab closes.
+      pendingNotes.forEach((note, id) => {
+        const e = { ...entryOf(id), note: note.value };
+        if (note.value.trim() && e.status !== 'fix') e.status = 'fix';
+        FB[id] = { status: e.status, categories: e.categories || [], note: e.note };
+        fetch(api('/api/prepro/feedback/beat', `&shot_id=${encodeURIComponent(id)}`), {
+          method: 'PUT', keepalive: true, headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status: e.status, categories: e.categories || [], note: e.note }),
+        }).catch(() => {});
+      });
+      pendingNotes.clear();
+    }
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushPendingNotes(); });
+    window.addEventListener('pagehide', flushPendingNotes);
+    window.addEventListener('beforeunload', (ev) => {
+      flushPendingNotes();
+      if (Object.values(saving).some(Boolean)) { ev.preventDefault(); ev.returnValue = ''; }
+    });
+
+    (async function init() {
+      if (!PID) { $('main').innerHTML = '<p class="empty">Open this page from a storyboard project (missing ?p=project id).</p>'; return; }
+      $('storyboardLink').href = `/prepro?p=${encodeURIComponent(PID)}&step=review`;
+      try {
+        DATA = await request(api('/api/prepro/feedback'));
+      } catch (err) {
+        $('main').innerHTML = `<p class="empty">${esc(err.message || err)}</p>`;
+        return;
+      }
+      FB = DATA.feedback || {};
+      $('projectTitle').textContent = DATA.title;
+      document.title = `Image feedback · ${DATA.title}`;
+      if (!DATA.scenes.some((s) => s.id === sceneId)) sceneId = DATA.scenes[0]?.id || '';
+      renderProgress();
+      renderSceneList();
+      renderMain();
+      document.querySelector('.scene-item.on')?.scrollIntoView({ block: 'nearest' });
+    })();
+  </script>
+</body>
+</html>

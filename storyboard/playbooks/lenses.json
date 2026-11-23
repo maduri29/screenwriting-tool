@@ -1,0 +1,9 @@
+{
+  "defaults": { "WS": 24, "FS": 28, "MLS": 35, "MS": 40, "MCU": 50, "CU": 85, "ECU": 100, "INSERT": 50, "EWS": 18 },
+  "by_space": {
+    "office": { "WS": 24, "MS": 35, "MCU": 50 },
+    "restaurant": { "WS": 28, "MS": 40, "MCU": 50, "INSERT": 60 },
+    "car": { "WS": 24, "MCU": 35, "CU": 50 },
+    "apartment": { "WS": 24, "MS": 35, "MCU": 50 }
+  }
+}

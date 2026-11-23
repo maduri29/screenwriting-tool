@@ -1,14 +1,79 @@
+# Python / tooling
 .venv/
 __pycache__/
 *.pyc
 .pytest_cache/
 .ruff_cache/
 .DS_Store
+
+# Keys and credentials — only the empty template is versioned
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+credentials*.json
+service-account*.json
+
+# User data: drafts, generated boards, imports
 drafts/
+data/
+/output/
+/static/fixtures/
 static/seed-import.json
 .import_tmp.pdf
 
-# Cursor: version rules only; ignore other local editor state
-.cursor/*
-!.cursor/rules/
-!.cursor/rules/**
+# Storyboard execution dumps (full script text, prompts, images per stage)
+/execution_dumps/
+
+# Actual screenplays in any format
+*.pdf
+*.fdx
+*.fountain
+*.celtx
+*.highland
+*.doc
+*.docx
+*.rtf
+
+# Local-only tooling: deprecated one-offs and helper scripts (push, secret guard, restart)
+/deprecated/
+/scripts/
+
+# Images and media (generated stills, likeness photos, video exports).
+# README screenshots of the fictional demo are the only exception.
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.gif
+*.bmp
+*.tif
+*.tiff
+*.heic
+*.avif
+*.mp4
+*.mov
+*.webm
+*.mkv
+*.avi
+# Audio: voice samples (biometric), synthesized speech, clip soundtracks
+*.mp3
+*.wav
+*.m4a
+*.aac
+*.ogg
+*.oga
+*.opus
+*.flac
+*.aif
+*.aiff
+!/docs/readme-assets/
+!/docs/readme-assets/*.png
+
+# Cursor editor state, rules, skills, and commands (local only)
+.cursor/

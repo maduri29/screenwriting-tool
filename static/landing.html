@@ -1,0 +1,841 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>ScriptBox — From screenplay to verified storyboard</title>
+<meta name="description" content="Turn a screenplay into a verified storyboard. Built for filmmakers who need continuity and approval, and for engineers building reliable agentic pipelines." />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&amp;family=Outfit:wght@300;400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --ink: #14161a;
+    --ink-soft: #3a404c;
+    --muted: #66707f;
+    --line: #d8dde5;
+    --line-strong: #bcc5d2;
+    --paper: #f3f5f8;
+    --surface: #ffffff;
+    --surface-tint: #f8fafc;
+    --accent: #0b5f63;
+    --accent-deep: #08474a;
+    --accent-soft: #e4f1f1;
+    --gold: #9a7b2f;
+    --gold-soft: #f7f1e3;
+    --radius: 12px;
+    --shadow: 0 1px 0 rgba(20, 22, 26, 0.04), 0 12px 36px rgba(20, 22, 26, 0.06);
+    --font-display: "Cormorant Garamond", Georgia, serif;
+    --font-ui: "Outfit", system-ui, -apple-system, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    --max: 1120px;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: 84px; }
+  body {
+    margin: 0;
+    font-family: var(--font-ui);
+    font-size: 15.5px;
+    line-height: 1.6;
+    color: var(--ink);
+    background:
+      radial-gradient(1100px 520px at 8% -6%, rgba(11, 95, 99, 0.09), transparent 55%),
+      radial-gradient(900px 460px at 96% 0%, rgba(154, 123, 47, 0.08), transparent 52%),
+      var(--paper);
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: inherit; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+  .skip-link {
+    position: fixed;
+    left: 1rem;
+    top: -4rem;
+    z-index: 50;
+    padding: 0.65rem 1rem;
+    border-radius: 8px;
+    background: var(--accent);
+    color: #fff;
+    text-decoration: none;
+    font-weight: 500;
+  }
+  .skip-link:focus { top: 1rem; }
+
+  /* Header */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+    padding: 0.85rem max(20px, calc((100vw - var(--max)) / 2));
+    background: rgba(243, 245, 248, 0.86);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-bottom: 1px solid rgba(188, 197, 210, 0.65);
+  }
+  .brand {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.55rem;
+    text-decoration: none;
+    margin-right: auto;
+    white-space: nowrap;
+  }
+  .brand-name {
+    font-family: var(--font-display);
+    font-size: 1.75rem;
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: 0.01em;
+  }
+  .brand-tag {
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--gold);
+  }
+  .topbar nav { display: flex; gap: 0.25rem; align-items: center; }
+  .topbar nav a {
+    padding: 0.4rem 0.7rem;
+    border-radius: 999px;
+    text-decoration: none;
+    font-size: 0.88rem;
+    color: var(--ink-soft);
+    white-space: nowrap;
+    transition: background 0.18s ease, color 0.18s ease;
+  }
+  .topbar nav a:hover { background: var(--accent-soft); color: var(--accent-deep); }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.58rem 1.05rem;
+    border-radius: 8px;
+    border: 1px solid var(--line-strong);
+    background: var(--surface);
+    color: var(--ink);
+    font-family: var(--font-ui);
+    font-size: 0.9rem;
+    font-weight: 500;
+    text-decoration: none;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: transform 0.16s ease, background 0.16s ease, border-color 0.16s ease;
+  }
+  .btn:hover { border-color: var(--ink-soft); transform: translateY(-1px); }
+  .btn.primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+  .btn.primary:hover { background: var(--accent-deep); border-color: var(--accent-deep); }
+
+  .wrap { max-width: var(--max); margin: 0 auto; padding: 0 20px; }
+
+  /* Hero */
+  .hero { padding: clamp(3.2rem, 7vw, 5.2rem) 0 clamp(2.5rem, 5vw, 3.6rem); }
+  .eyebrow {
+    margin: 0 0 0.75rem;
+    font-size: 0.74rem;
+    font-weight: 600;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--gold);
+  }
+  h1 {
+    margin: 0 0 1.05rem;
+    max-width: 16ch;
+    font-family: var(--font-display);
+    font-size: clamp(2.7rem, 5.4vw, 4.4rem);
+    font-weight: 600;
+    line-height: 1.02;
+    letter-spacing: -0.015em;
+  }
+  h1 em { font-style: italic; color: var(--accent); font-weight: 500; }
+  .lead {
+    margin: 0;
+    max-width: 60ch;
+    font-size: clamp(1.04rem, 1.4vw, 1.18rem);
+    font-weight: 300;
+    color: var(--ink-soft);
+  }
+  .hero-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    margin-top: 1.75rem;
+  }
+
+  /* Hero pipeline diagram */
+  .hero-diagram {
+    margin-top: 2.4rem;
+    padding: 1.4rem 1.5rem 1.25rem;
+    background: var(--surface);
+    border: 1px solid #e2e4e9;
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    overflow-x: auto;
+  }
+  .hero-diagram svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  /* Two-audience cards */
+  .section { padding: 2.2rem 0; }
+  .section-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 1.5rem;
+    margin-bottom: 1.4rem;
+    flex-wrap: wrap;
+  }
+  .section-head h2 {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: clamp(1.85rem, 3.2vw, 2.5rem);
+    font-weight: 600;
+    line-height: 1.1;
+  }
+  .section-head p {
+    margin: 0;
+    max-width: 46ch;
+    color: var(--muted);
+    font-size: 0.96rem;
+  }
+
+  .audience-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.25rem;
+    align-items: stretch;
+  }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    padding: 1.75rem;
+    display: flex;
+    flex-direction: column;
+  }
+  .card.filmmakers { border-top: 3px solid var(--accent); }
+  .card.builders { border-top: 3px solid var(--gold); }
+  .card-kicker {
+    margin: 0 0 0.4rem;
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+  .card.builders .card-kicker { color: var(--gold); }
+  .card h3 {
+    margin: 0 0 0.5rem;
+    font-family: var(--font-display);
+    font-size: 1.75rem;
+    font-weight: 600;
+    line-height: 1.12;
+  }
+  .card-lead { margin: 0 0 1.25rem; color: var(--ink-soft); font-size: 0.95rem; }
+
+  .clean-list { list-style: none; margin: 0; padding: 0; }
+  .clean-list li {
+    display: grid;
+    grid-template-columns: 6.2rem 1fr;
+    gap: 0.75rem;
+    align-items: baseline;
+    padding: 0.62rem 0;
+    border-top: 1px solid #ebeff4;
+    font-size: 0.92rem;
+    color: var(--ink-soft);
+  }
+  .clean-list li b { color: var(--ink); font-weight: 600; }
+  .card-foot {
+    margin-top: auto;
+    padding-top: 1.15rem;
+    border-top: 1px solid #ebeff4;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.85rem;
+    align-items: center;
+    font-size: 0.86rem;
+    color: var(--muted);
+  }
+  .card-foot a {
+    color: var(--accent);
+    text-decoration: none;
+    border-bottom: 1px solid rgba(11, 95, 99, 0.3);
+    font-weight: 500;
+  }
+  .card-foot a:hover { color: var(--accent-deep); border-bottom-color: var(--accent-deep); }
+
+  /* Decisions strip */
+  .decision-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1rem;
+  }
+  .decision {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 1.25rem 1.3rem;
+    box-shadow: var(--shadow);
+  }
+  .decision .num {
+    display: inline-block;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    font-weight: 500;
+    color: var(--accent);
+    background: var(--accent-soft);
+    padding: 0.14rem 0.45rem;
+    border-radius: 5px;
+    margin-bottom: 0.55rem;
+  }
+  .decision h3 { margin: 0 0 0.35rem; font-size: 1.02rem; font-weight: 600; }
+  .decision p { margin: 0; font-size: 0.9rem; color: var(--muted); }
+
+  /* Interactive pipeline explorer */
+  .pipeline-box {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    display: grid;
+    grid-template-columns: 270px 1fr;
+    overflow: hidden;
+  }
+  .stage-rail {
+    background: var(--surface-tint);
+    border-right: 1px solid var(--line);
+    padding: 0.6rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+  }
+  .stage-btn {
+    display: grid;
+    grid-template-columns: 2rem 1fr;
+    align-items: baseline;
+    width: 100%;
+    padding: 0.65rem 0.75rem;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--ink-soft);
+    font-family: var(--font-ui);
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease;
+  }
+  .stage-btn:hover { background: #edf3f4; }
+  .stage-btn.active {
+    background: var(--surface);
+    border-color: var(--line);
+    box-shadow: 0 2px 8px rgba(20, 22, 26, 0.05);
+  }
+  .stage-btn b {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    color: var(--muted);
+  }
+  .stage-btn.active b { color: var(--accent); }
+  .stage-btn span { font-size: 0.92rem; font-weight: 600; color: var(--ink); }
+  .stage-detail { padding: clamp(1.5rem, 3.2vw, 2.4rem); display: flex; flex-direction: column; justify-content: center; }
+  .stage-detail .detail-tag {
+    margin: 0 0 0.4rem;
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--accent);
+  }
+  .stage-detail h3 {
+    margin: 0 0 0.6rem;
+    font-family: var(--font-display);
+    font-size: clamp(1.5rem, 2.4vw, 2rem);
+    font-weight: 600;
+    line-height: 1.15;
+  }
+  .stage-detail > p { margin: 0 0 1.25rem; color: var(--ink-soft); max-width: 58ch; }
+  .io-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+    padding: 1rem 0;
+    border-top: 1px solid #ebeff4;
+    border-bottom: 1px solid #ebeff4;
+  }
+  .io-grid h4 {
+    margin: 0 0 0.35rem;
+    font-size: 0.74rem;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .io-grid ul { margin: 0; padding-left: 1.1rem; color: var(--ink-soft); font-size: 0.9rem; }
+  .owner {
+    margin: 0.95rem 0 0;
+    font-size: 0.84rem;
+    color: var(--muted);
+  }
+  code {
+    font-family: var(--font-mono);
+    font-size: 0.84em;
+    background: #eff2f6;
+    border: 1px solid #e1e6ee;
+    border-radius: 5px;
+    padding: 0.05rem 0.35rem;
+    color: var(--ink);
+  }
+
+  /* Roadmap */
+  .roadmap-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1rem;
+  }
+  .roadmap-card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 1.35rem 1.4rem;
+    box-shadow: var(--shadow);
+  }
+  .pill {
+    display: inline-block;
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    padding: 0.16rem 0.5rem;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent-deep);
+    margin-bottom: 0.6rem;
+  }
+  .roadmap-card.next .pill { background: var(--gold-soft); color: #7a5f1f; }
+  .roadmap-card.later .pill { background: #edf0f5; color: var(--ink-soft); }
+  .roadmap-card h3 { margin: 0 0 0.4rem; font-size: 1.05rem; font-weight: 600; }
+  .roadmap-card p { margin: 0; font-size: 0.9rem; color: var(--muted); }
+
+  /* Footer */
+  footer {
+    max-width: var(--max);
+    margin: 2rem auto 0;
+    padding: 1.5rem 20px 3rem;
+    border-top: 1px solid var(--line);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.75rem 1.5rem;
+    font-size: 0.88rem;
+    color: var(--muted);
+  }
+  .foot-links { display: flex; flex-wrap: wrap; gap: 1.1rem; }
+  .foot-links a { text-decoration: none; color: var(--ink-soft); }
+  .foot-links a:hover { color: var(--accent); }
+
+  @media (max-width: 960px) {
+    .audience-grid, .decision-grid, .roadmap-grid { grid-template-columns: 1fr; }
+    .pipeline-box { grid-template-columns: 1fr; }
+    .stage-rail {
+      flex-direction: row;
+      overflow-x: auto;
+      border-right: 0;
+      border-bottom: 1px solid var(--line);
+    }
+    .stage-btn { flex: 0 0 auto; width: auto; grid-template-columns: auto auto; gap: 0.45rem; }
+  }
+  @media (max-width: 820px) {
+    .topbar nav a:not(.nav-home) { display: none; }
+  }
+  @media (max-width: 640px) {
+    .io-grid { grid-template-columns: 1fr; }
+    .clean-list li { grid-template-columns: 5.4rem 1fr; }
+  }
+</style>
+</head>
+<body>
+<a class="skip-link" href="#audiences">Skip to content</a>
+
+<header class="topbar">
+  <a class="brand" href="/" title="Back to ScriptBox home">
+    <span class="brand-name">ScriptBox</span>
+    <span class="brand-tag">Storyboard</span>
+  </a>
+  <nav aria-label="Sections">
+    <a class="nav-home" href="/">Home</a>
+    <a href="#filmmakers">Filmmakers</a>
+    <a href="#builders">Engineers</a>
+    <a href="#pipeline">Pipeline</a>
+    <a href="#roadmap">Roadmap</a>
+  </nav>
+  <a class="btn primary" href="/">Open studio</a>
+</header>
+
+<main class="wrap" id="top">
+  <section class="hero">
+    <p class="eyebrow">Script to verified storyboard</p>
+    <h1>From screenplay to <em>verified</em> storyboard.</h1>
+    <p class="lead">A local app that breaks a script into scenes, cast, wardrobe, and reviewed storyboard frames. Models fill in staging details that the script leaves open, without rewriting your script, swapping actor faces, or approving frames on their own.</p>
+    <div class="hero-actions">
+      <a class="btn primary" href="/">Open studio</a>
+      <a class="btn" href="#filmmakers">For filmmakers</a>
+      <a class="btn" href="#builders">For engineers</a>
+    </div>
+
+    <div class="hero-diagram">
+      <svg viewBox="0 0 1040 214" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Script to verified storyboard pipeline">
+        <defs>
+          <marker id="h-arr-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M 2 1.5 L 8 5 L 2 8.5" fill="none" stroke="#9aa1ad" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+          </marker>
+          <marker id="h-arr-o" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M 2 1.5 L 8 5 L 2 8.5" fill="none" stroke="#d4551f" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+          </marker>
+          <marker id="h-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M 2 1.5 L 8 5 L 2 8.5" fill="none" stroke="#0b5f63" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+          </marker>
+        </defs>
+        <style>
+          .hd-title { font: 600 14px "Outfit", system-ui, sans-serif; fill: #14161a; }
+          .hd-leg   { font: 400 11.5px "Outfit", system-ui, sans-serif; fill: #5c6370; }
+          .hd-tag   { font: 500 10px "JetBrains Mono", ui-monospace, monospace; fill: #6b7380; }
+          .hd-node  { font: 500 13.5px "Outfit", system-ui, sans-serif; fill: #14161a; }
+          .hd-sub   { font: 400 11px "Outfit", system-ui, sans-serif; fill: #66707f; }
+          .hd-edge  { font: 500 11px "Outfit", system-ui, sans-serif; }
+        </style>
+
+        <!-- Header & legend -->
+        <text x="6" y="20" class="hd-title">How one beat moves from script to approved frame</text>
+        <circle cx="600" cy="16" r="4.5" fill="#f4f3ef" stroke="#c8c4b8" stroke-width="1.2"/>
+        <text x="611" y="20" class="hd-leg">Deterministic Python</text>
+        <circle cx="754" cy="16" r="4.5" fill="#fdece3" stroke="#d4551f" stroke-width="1.2"/>
+        <text x="765" y="20" class="hd-leg">Model call (audited)</text>
+        <circle cx="904" cy="16" r="4.5" fill="#e8f4f4" stroke="#0b5f63" stroke-width="1.2"/>
+        <text x="915" y="20" class="hd-leg">Verified output</text>
+
+        <!-- Step 1: Script -->
+        <rect x="6" y="46" width="144" height="76" rx="7" fill="#f4f3ef" stroke="#d9d6cc"/>
+        <text x="18" y="65" class="hd-tag">01 · import</text>
+        <text x="18" y="86" class="hd-node">Script</text>
+        <text x="18" y="105" class="hd-sub">PDF or editor blocks</text>
+
+        <path d="M 150 84 L 178 84" fill="none" stroke="#9aa1ad" stroke-width="1.5" stroke-dasharray="2.5 3" marker-end="url(#h-arr-g)"/>
+
+        <!-- Step 2: Breakdown -->
+        <rect x="182" y="46" width="146" height="76" rx="7" fill="#f4f3ef" stroke="#d9d6cc"/>
+        <text x="194" y="65" class="hd-tag">02 · breakdown</text>
+        <text x="194" y="86" class="hd-node">Plan &amp; locks</text>
+        <text x="194" y="105" class="hd-sub">cast, wardrobe, shots</text>
+
+        <path d="M 328 84 L 356 84" fill="none" stroke="#9aa1ad" stroke-width="1.5" stroke-dasharray="2.5 3" marker-end="url(#h-arr-g)"/>
+
+        <!-- Step 3: Beat plan -->
+        <rect x="360" y="46" width="146" height="76" rx="7" fill="#fdece3" stroke="#e4a183"/>
+        <text x="372" y="65" class="hd-tag" style="fill:#b94a1c">03 · beat plan</text>
+        <text x="372" y="86" class="hd-node">Stage frame</text>
+        <text x="372" y="105" class="hd-sub">schema-checked JSON</text>
+
+        <path d="M 506 84 L 534 84" fill="none" stroke="#d4551f" stroke-width="1.5" stroke-dasharray="2.5 3" marker-end="url(#h-arr-o)"/>
+
+        <!-- Step 4: Brief & render -->
+        <rect x="538" y="46" width="146" height="76" rx="7" fill="#fdece3" stroke="#e4a183"/>
+        <text x="550" y="65" class="hd-tag" style="fill:#b94a1c">04 · render</text>
+        <text x="550" y="86" class="hd-node">Brief + draw</text>
+        <text x="550" y="105" class="hd-sub">labeled Image 1..N</text>
+
+        <path d="M 684 84 L 712 84" fill="none" stroke="#d4551f" stroke-width="1.5" stroke-dasharray="2.5 3" marker-end="url(#h-arr-o)"/>
+
+        <!-- Step 5: Verify -->
+        <rect x="716" y="46" width="146" height="76" rx="7" fill="#fdece3" stroke="#d4551f"/>
+        <text x="728" y="65" class="hd-tag" style="fill:#b94a1c">05 · check</text>
+        <text x="728" y="86" class="hd-node">Vision verify</text>
+        <text x="728" y="105" class="hd-sub">checklist vs. pixels</text>
+
+        <path d="M 862 84 L 890 84" fill="none" stroke="#0b5f63" stroke-width="1.5" stroke-dasharray="2.5 3" marker-end="url(#h-arr-t)"/>
+
+        <!-- Step 6: Approved / Cut -->
+        <rect x="894" y="46" width="140" height="76" rx="7" fill="#e8f4f4" stroke="#0b5f63"/>
+        <text x="906" y="65" class="hd-tag" style="fill:#0b5f63">06 · output</text>
+        <text x="906" y="86" class="hd-node">Board or cut</text>
+        <text x="906" y="105" class="hd-sub">approved still · MP4</text>
+
+        <!-- Dotted repair loop under steps 4-5 -->
+        <path d="M 766 122 L 766 154 Q 766 162 758 162 L 619 162 Q 611 162 611 154 L 611 126" fill="none" stroke="#d4551f" stroke-width="1.5" stroke-dasharray="2.5 3" marker-end="url(#h-arr-o)"/>
+        <rect x="625" y="152" width="126" height="18" rx="4" fill="#ffffff"/>
+        <text x="688" y="165" text-anchor="middle" class="hd-edge" fill="#c44d1a">repair loop (capped)</text>
+
+        <!-- Dotted human review branch from verify -->
+        <path d="M 812 122 L 812 154 Q 812 162 820 162 L 890 162" fill="none" stroke="#9aa1ad" stroke-width="1.4" stroke-dasharray="2.5 3" marker-end="url(#h-arr-g)"/>
+        <rect x="894" y="144" width="140" height="36" rx="6" fill="#ffffff" stroke="#c8ccd4" stroke-dasharray="4 3"/>
+        <text x="964" y="166" text-anchor="middle" class="hd-sub" style="fill:#3a404c">or stop for review</text>
+
+        <!-- Deterministic bracket under steps 1-2 -->
+        <path d="M 6 144 L 6 156 L 328 156 L 328 144" fill="none" stroke="#9aa1ad" stroke-width="1.3"/>
+        <text x="167" y="176" text-anchor="middle" class="hd-leg">Runs offline in Python — zero network calls</text>
+
+        <!-- Footer note under model steps -->
+        <text x="688" y="198" text-anchor="middle" class="hd-leg">Every model call is logged to an append-only cost ledger</text>
+      </svg>
+    </div>
+  </section>
+
+  <section class="section" id="audiences">
+    <div class="audience-grid">
+      <article class="card filmmakers" id="filmmakers">
+        <p class="card-kicker">For filmmakers &amp; productions</p>
+        <h3>Storyboard straight from your script.</h3>
+        <p class="card-lead">No code required. Start the studio once and work in the browser. Scripts, cast photos, and rendered frames stay on your machine.</p>
+        <ol class="clean-list">
+          <li><b>1 · Script</b><span>Write in standard format or import a PDF. The text is not rewritten.</span></li>
+          <li><b>2 · Beats</b><span>One visual moment per frame: an action beat or a spoken line.</span></li>
+          <li><b>3 · Cast</b><span>Upload one face photo per character so later frames keep the same person.</span></li>
+          <li><b>4 · Look</b><span>Pick a mood or sample frames. Lighting and color are turned into text notes so reference actors do not replace your cast.</span></li>
+          <li><b>5 · Wardrobe</b><span>Assign costumes per scene with continuity. Opening this step never spends credits.</span></li>
+          <li><b>6 · Generate</b><span>Render each missing beat and check it against cast, wardrobe, and action.</span></li>
+          <li><b>7 · Review</b><span>Approve stills or flag specific defects. Failed frames get one targeted edit, then wait for your review.</span></li>
+          <li><b>8 · Assemble</b><span>Export a timed animatic in order, or add consented voices and motion clips.</span></li>
+        </ol>
+        <div class="card-foot">
+          <span>Your scripts stay on your machine.</span>
+          <a href="/">Launch studio →</a>
+        </div>
+      </article>
+
+      <article class="card builders" id="builders">
+        <p class="card-kicker">For engineers building agentic systems</p>
+        <h3>A deterministic harness around narrow model calls.</h3>
+        <p class="card-lead">Instead of sending a script to one prompt or an open-ended loop, ScriptBox handles structure in Python and bounds every model step.</p>
+        <ol class="clean-list">
+          <li><b>Retrieval</b><span>Structured context retrieval per beat — exact cast, locks, and scored prior frames instead of fuzzy vector RAG.</span></li>
+          <li><b>Schemas</b><span>Strict JSON Schema outputs for story analysis, beat planning, and vision checks; unknown IDs are dropped locally.</span></li>
+          <li><b>Prompts</b><span>Compiled from versioned playbooks + beat plans into sectioned briefs with explicit <code>Image 1..N</code> reference roles.</span></li>
+          <li><b>Caching</b><span>Content-hash local cache for plans and story packs, plus cache-stable prefixes and <code>cached_tokens</code> pricing.</span></li>
+          <li><b>Loops</b><span>Capped generator → vision critic → repair loop (local edit or fresh retry) inside a human-in-the-loop review flow.</span></li>
+          <li><b>Guardrails</b><span>Multi-provider routing, moderation stop, fail-closed cost ledger, spend caps, and 379 offline unit tests.</span></li>
+        </ol>
+        <div class="card-foot">
+          <a data-guide="ARCHITECTURE.html" href="/guides/ARCHITECTURE.html">Architecture</a>
+          <a data-guide="CODE_MAP.html" href="/guides/CODE_MAP.html">System &amp; API</a>
+          <a data-guide="DEPLOYMENT.html" href="/guides/DEPLOYMENT.html">Run &amp; deploy</a>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <section class="section" id="decisions">
+    <div class="section-head">
+      <div>
+        <p class="eyebrow">Agentic engineering</p>
+        <h2>Six patterns enforced in code.</h2>
+      </div>
+      <p>Each pattern runs deterministically in Python and is covered by 379 offline unit tests.</p>
+    </div>
+    <div class="decision-grid">
+      <article class="decision">
+        <span class="num">01</span>
+        <h3>Structured retrieval, not vector RAG</h3>
+        <p>Continuity needs exact IDs and locks, not top-k chunks. Each beat pulls its own deterministic window of cast, wardrobe, and scored prior frames.</p>
+      </article>
+      <article class="decision">
+        <span class="num">02</span>
+        <h3>Strict schemas &amp; local grounding</h3>
+        <p>Every model call uses strict JSON Schema and tags notes by authority. Post-validation drops hallucinated IDs before prompt compilation.</p>
+      </article>
+      <article class="decision">
+        <span class="num">03</span>
+        <h3>Compiled prompts &amp; reference slots</h3>
+        <p>Only cast portraits define faces; movie-look stills distill to text notes. Every reference image gets one explicit role in the brief.</p>
+      </article>
+      <article class="decision">
+        <span class="num">04</span>
+        <h3>Bounded generator–critic–repair loop</h3>
+        <p>A vision critic checks rendered pixels against a checklist. Local defects trigger an edit pass; full-frame reuse retries fresh; unresolved beats stop for a human.</p>
+      </article>
+      <article class="decision">
+        <span class="num">05</span>
+        <h3>Content-hash &amp; prompt caching</h3>
+        <p>Beat plans and story packs cache locally by SHA-256 of their inputs, while stable prompt prefixes track <code>cached_tokens</code> in the cost ledger.</p>
+      </article>
+      <article class="decision">
+        <span class="num">06</span>
+        <h3>Fail-closed audit &amp; offline evals</h3>
+        <p>Atomic checkpoints, per-attempt receipts, hard video spend caps, and an fsynced cost ledger — if auditing fails, paid calls stop.</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="section" id="pipeline">
+    <div class="section-head">
+      <div>
+        <p class="eyebrow">Pipeline</p>
+        <h2>Eight stages from script to approved frame.</h2>
+      </div>
+      <p>Select a stage to see its inputs, outputs, and role in the pipeline.</p>
+    </div>
+    <div class="pipeline-box">
+      <div class="stage-rail" role="tablist" aria-label="Pipeline stages">
+        <button class="stage-btn active" type="button" role="tab" aria-selected="true" data-stage="ingest"><b>01</b><span>Import</span></button>
+        <button class="stage-btn" type="button" role="tab" aria-selected="false" data-stage="analyze"><b>02</b><span>Story analysis</span></button>
+        <button class="stage-btn" type="button" role="tab" aria-selected="false" data-stage="project"><b>03</b><span>Project breakdown</span></button>
+        <button class="stage-btn" type="button" role="tab" aria-selected="false" data-stage="wardrobe"><b>04</b><span>Wardrobe</span></button>
+        <button class="stage-btn" type="button" role="tab" aria-selected="false" data-stage="semantic"><b>05</b><span>Beat planner</span></button>
+        <button class="stage-btn" type="button" role="tab" aria-selected="false" data-stage="compile"><b>06</b><span>Prompt compiler</span></button>
+        <button class="stage-btn" type="button" role="tab" aria-selected="false" data-stage="generate"><b>07</b><span>Generate &amp; verify</span></button>
+        <button class="stage-btn" type="button" role="tab" aria-selected="false" data-stage="repair"><b>08</b><span>Repair &amp; assemble</span></button>
+      </div>
+      <article class="stage-detail" id="stageDetail" role="tabpanel"></article>
+    </div>
+  </section>
+
+  <section class="section" id="roadmap">
+    <div class="section-head">
+      <div>
+        <p class="eyebrow">Roadmap</p>
+        <h2>Now, next, and later.</h2>
+      </div>
+      <p>What works today and what is planned next.</p>
+    </div>
+    <div class="roadmap-grid">
+      <article class="roadmap-card">
+        <span class="pill">Now</span>
+        <h3>Verified storyboards &amp; animatics</h3>
+        <p>Full script-to-board workflow, offline dry runs, per-beat review and feedback export, plus consented voices and motion clips.</p>
+      </article>
+      <article class="roadmap-card next">
+        <span class="pill">Next</span>
+        <h3>More formats &amp; open evals</h3>
+        <p>Fountain and Final Draft imports beside PDF, more image providers behind the same verifier, and a fictional regression suite for prompts.</p>
+      </article>
+      <article class="roadmap-card later">
+        <span class="pill">Later</span>
+        <h3>Multi-user review</h3>
+        <p>Shared review rounds and notes with per-project isolation and the built-in login gate.</p>
+      </article>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <span>ScriptBox · MIT License</span>
+  <div class="foot-links">
+    <a href="/">Home</a>
+    <a data-guide="ARCHITECTURE.html" href="/guides/ARCHITECTURE.html">Architecture</a>
+    <a data-guide="CODE_MAP.html" href="/guides/CODE_MAP.html">System &amp; API</a>
+    <a data-guide="DEPLOYMENT.html" href="/guides/DEPLOYMENT.html">Run &amp; deploy</a>
+    <a href="https://github.com/santoshimz/screenwriting-tool" target="_blank" rel="noopener">GitHub</a>
+  </div>
+</footer>
+
+<script>
+const stages = {
+  ingest: {
+    tag: "01 · Import",
+    title: "Parse PDFs without editing the text",
+    body: "PDF coordinates and editor blocks become typed elements: scene headings, action, character cues, parentheticals, and dialogue. Optional Check-import fixes misclassified lines without changing words.",
+    consumes: ["Uploaded PDF or browser draft"],
+    produces: ["Ordered typed elements", "Versioned project drafts"],
+    layer: "Writing · Deterministic parser"
+  },
+  analyze: {
+    tag: "02 · Story analysis",
+    title: "Build per-project cast and location notes",
+    body: "Extracts cast sheets, aliases, location layouts, story days, scene staging, and a consistency review into local project storage. Runs heuristically offline or with an audited LLM pass.",
+    consumes: ["Structured draft"],
+    produces: ["Local project story pack", "Consistency review"],
+    layer: "Storyboard · Whole-script analysis"
+  },
+  project: {
+    tag: "03 · Project breakdown",
+    title: "Split scenes into shots and continuity locks",
+    body: "Applies shared playbooks to emit drawable beats, camera choices, lenses, continuity locks, base prompts, and verification checklists with zero network calls.",
+    consumes: ["Draft", "Shared playbooks + story pack"],
+    produces: ["Bible, sequences, shot plan", "Continuity locks & checklists"],
+    layer: "Storyboard · Deterministic breakdown"
+  },
+  wardrobe: {
+    tag: "04 · Wardrobe",
+    title: "Track costumes across scenes",
+    body: "Deduplicates costumes, carries assignments across CONTINUED scenes, and generates virtual try-on plates only when requested. Opening the step never triggers a paid call.",
+    consumes: ["Scenes, cast, likeness photos"],
+    produces: ["Wardrobe catalog", "Character try-on plates"],
+    layer: "Storyboard · On-demand wardrobe"
+  },
+  semantic: {
+    tag: "05 · Beat planner",
+    title: "Fill in staging details for one beat",
+    body: "Resolves pronouns, active on-camera cast, blocking, physics, and relevant prior frames under a strict JSON schema. Unknown character or frame IDs are dropped locally; falls back to rules if unavailable.",
+    consumes: ["Current & nearby beats", "Bibles, locks, accepted frames"],
+    produces: ["Validated beat plan", "Context-hash cache entry"],
+    layer: "Storyboard · Per-beat model call (cached)"
+  },
+  compile: {
+    tag: "06 · Prompt compiler",
+    title: "Assemble the prompt and label each reference",
+    body: "Combines script lines, the beat plan, movie-look text notes, and generation rules into a structured brief where every reference image has one declared role.",
+    consumes: ["Source prompt + beat plan", "Ordered reference records"],
+    produces: ["Structured prompt brief", "Explicit Image 1..N roles"],
+    layer: "Storyboard · Prompt compiler & policy"
+  },
+  generate: {
+    tag: "07 · Generate & verify",
+    title: "Render a candidate and inspect the image",
+    body: "Renders a candidate through the configured provider chain, then runs a vision check against the beat’s checklist and cast references. A frame is never marked accepted without passing verification or human review.",
+    consumes: ["Prompt brief + references", "Required checklist"],
+    produces: ["Candidate image + receipt", "Per-criterion pass/fail verdict"],
+    layer: "Storyboard · Image providers & vision verifier"
+  },
+  repair: {
+    tag: "08 · Repair & assemble",
+    title: "Run one targeted fix, then cut the video",
+    body: "Critical failures trigger one targeted image-edit pass that keeps the rest of the frame intact; unresolved beats stop for human review. Approved stills assemble into animatics or voice-synced motion cuts.",
+    consumes: ["Failed candidate + defects", "Approved stills"],
+    produces: ["Accepted still or review item", "MP4 animatic or motion cut"],
+    layer: "Storyboard · Generation loop & video assembly"
+  }
+};
+
+function renderStage(key) {
+  const s = stages[key];
+  document.getElementById("stageDetail").innerHTML =
+    `<p class="detail-tag">${s.tag}</p>` +
+    `<h3>${s.title}</h3><p>${s.body}</p>` +
+    `<div class="io-grid"><div><h4>Consumes</h4><ul>${s.consumes.map(i => `<li>${i}</li>`).join("")}</ul></div>` +
+    `<div><h4>Produces</h4><ul>${s.produces.map(i => `<li>${i}</li>`).join("")}</ul></div></div>` +
+    `<p class="owner">Layer: <strong>${s.layer}</strong></p>`;
+}
+
+document.querySelectorAll(".stage-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".stage-btn").forEach((el) => {
+      const on = el === btn;
+      el.classList.toggle("active", on);
+      el.setAttribute("aria-selected", on ? "true" : "false");
+    });
+    renderStage(btn.dataset.stage);
+  });
+});
+
+if (window.location.protocol === "file:") {
+  document.querySelectorAll("[data-guide]").forEach((a) => {
+    a.setAttribute("href", "../docs/" + a.dataset.guide);
+  });
+}
+
+renderStage("ingest");
+</script>
+</body>
+</html>

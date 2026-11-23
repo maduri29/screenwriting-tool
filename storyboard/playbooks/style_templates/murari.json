@@ -1,0 +1,17 @@
+{
+  "id": "murari",
+  "kind": "preset",
+  "movie_name": "Murari",
+  "name": "Murari",
+  "era": "early 2000s Telugu period / family drama",
+  "region": "Andhra coastal / ancestral home India",
+  "palette": "deep reds, temple gold, night blues, warm interiors",
+  "lighting": "high-contrast night, practical lamps, moonlight on courtyards",
+  "lens_character": "dramatic wides for estate, tighter lenses for confrontations",
+  "emotion": "ancestral weight, suspense, family tragedy",
+  "prompt_clauses": [
+    "cinematic still inspired by the visual tone of Murari (aesthetic reference only)",
+    "rich saturated night drama grade, ancestral-home atmosphere",
+    "theatrical blocking, strong key light, Telugu period-family drama mood"
+  ]
+}

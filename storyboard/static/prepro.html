@@ -1,0 +1,3992 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Storyboard · ScriptBox</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/scriptbox.css" />
+  <style>
+    .shell { min-height: 100vh; display: flex; flex-direction: column; }
+    .topbar {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 0.75rem 1.5rem;
+      align-items: center;
+      padding: 1.1rem 1.75rem 1rem;
+      border-bottom: 1px solid rgba(184, 192, 204, 0.65);
+      background: rgba(251, 251, 252, 0.82);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+    }
+    .brand-block { display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; }
+    .brand-row { display: flex; align-items: baseline; gap: 0.65rem; flex-wrap: wrap; }
+    .brand-mark {
+      font-family: var(--font-display);
+      font-size: 1.85rem;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      color: var(--ink);
+      text-decoration: none;
+      line-height: 1;
+    }
+    .brand-mark:hover { color: var(--accent-deep); }
+    .brand-product {
+      font-size: 0.72rem;
+      font-weight: 600;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--gold);
+      padding-bottom: 0.15rem;
+    }
+    .project-title {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: 1.15rem;
+      font-weight: 500;
+      color: var(--ink-soft);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: min(42vw, 28rem);
+    }
+    .top-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 0.85rem 1.1rem;
+    }
+    .meta-link {
+      color: var(--muted);
+      text-decoration: none;
+      font-size: 0.88rem;
+      font-weight: 500;
+      transition: color 0.2s var(--ease);
+    }
+    .meta-link:hover { color: var(--accent); }
+    .status {
+      color: var(--muted);
+      font-size: 0.8rem;
+      max-width: 22rem;
+      text-align: right;
+      line-height: 1.35;
+    }
+    .generation-live {
+      margin: 1rem 0 1.35rem;
+      padding: 1rem 1.1rem;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: #f7f9fb;
+    }
+    .generation-live[hidden] { display: none; }
+    .generation-live-head {
+      display: flex;
+      justify-content: space-between;
+      gap: 1rem;
+      margin-bottom: 0.65rem;
+      color: var(--ink);
+      font-size: 0.88rem;
+      font-weight: 600;
+    }
+    .generation-log {
+      margin: 0;
+      padding-left: 1.15rem;
+      max-height: 15rem;
+      overflow: auto;
+      color: var(--muted);
+      font: 0.78rem/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    .generation-log li.error { color: #a23a34; }
+    .generation-log li.success { color: var(--ok); }
+    .generation-log li.current { color: var(--accent-deep); }
+    .cost-audit-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+      gap: 0.65rem;
+      margin: 0.75rem 0;
+    }
+    .cost-audit-metric {
+      padding: 0.65rem;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #fff;
+    }
+    .cost-audit-metric strong { display: block; font-size: 1.05rem; }
+    .cost-audit-metric span { color: var(--muted); font-size: 0.74rem; }
+
+    .wizard-wrap {
+      padding: 0.85rem 1.75rem 0;
+      border-bottom: 1px solid rgba(184, 192, 204, 0.55);
+      background: rgba(255, 255, 255, 0.45);
+    }
+    .wizard-nav {
+      display: flex;
+      gap: 0;
+      overflow-x: auto;
+      scrollbar-width: none;
+      max-width: 1120px;
+      margin: 0 auto;
+      padding-bottom: 0;
+    }
+    .wizard-nav::-webkit-scrollbar { display: none; }
+    .wizard-nav button {
+      flex: 1 0 auto;
+      min-width: 6.5rem;
+      border: none;
+      border-bottom: 2px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      border-radius: 0;
+      padding: 0.85rem 0.75rem 0.95rem;
+      cursor: pointer;
+      font-family: var(--font-ui);
+      font-size: 0.78rem;
+      font-weight: 500;
+      letter-spacing: 0.02em;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 0.2rem;
+      transition: color 0.2s var(--ease), border-color 0.25s var(--ease), background 0.25s var(--ease);
+    }
+    .wizard-nav button:hover {
+      color: var(--ink);
+      background: rgba(255, 255, 255, 0.5);
+    }
+    .wizard-nav button .step-num {
+      font-size: 0.65rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--line-strong);
+      font-weight: 600;
+    }
+    .wizard-nav button.active {
+      color: var(--ink);
+      border-bottom-color: var(--accent);
+      background: transparent;
+      font-weight: 600;
+    }
+    .wizard-nav button.active .step-num { color: var(--accent); }
+    .wizard-nav button.done { color: var(--ok); }
+    .wizard-nav button.done .step-num { color: var(--ok); }
+
+    main {
+      padding: 1.75rem 1.75rem 3rem;
+      max-width: 1120px;
+      margin: 0 auto;
+      width: 100%;
+      flex: 1;
+    }
+    .panel {
+      background: var(--surface-raised);
+      border: 1px solid rgba(184, 192, 204, 0.55);
+      border-radius: calc(var(--radius) + 2px);
+      padding: 1.75rem 1.85rem 1.9rem;
+      box-shadow: var(--shadow);
+      animation: panelIn 0.45s var(--ease) both;
+    }
+    @keyframes panelIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .panel h2 {
+      margin: 0 0 0.4rem;
+      font-family: var(--font-display);
+      font-size: 2rem;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      color: var(--ink);
+      line-height: 1.15;
+    }
+    .panel h3 {
+      font-family: var(--font-display);
+      font-weight: 600;
+      color: var(--ink);
+    }
+    .lead {
+      color: var(--muted);
+      margin: 0 0 1.35rem;
+      font-size: 0.98rem;
+      max-width: 40rem;
+    }
+    .hidden { display: none !important; }
+
+    .stat-row {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.75rem;
+      margin: 0 0 1.5rem;
+    }
+    .stat {
+      padding: 0.9rem 1rem;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background:
+        linear-gradient(180deg, #fff 0%, #f6f8fa 100%);
+    }
+    .stat .n {
+      font-family: var(--font-display);
+      font-size: 1.85rem;
+      font-weight: 600;
+      line-height: 1;
+      color: var(--ink);
+    }
+    .stat .l {
+      margin-top: 0.35rem;
+      font-size: 0.72rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    button, .file-btn {
+      cursor: pointer;
+      border: 1px solid var(--line-strong);
+      border-radius: 8px;
+      padding: 0.62rem 1.1rem;
+      font-family: var(--font-ui);
+      font-size: 0.9rem;
+      font-weight: 600;
+      background: var(--surface-solid);
+      color: var(--ink);
+      transition: transform 0.18s var(--ease), background 0.18s var(--ease), border-color 0.18s var(--ease), box-shadow 0.18s var(--ease);
+    }
+    button:hover:not(:disabled), .file-btn:hover {
+      border-color: var(--ink-soft);
+      transform: translateY(-1px);
+    }
+    button.primary, .file-btn.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    button.primary:hover:not(:disabled), .file-btn.primary:hover {
+      background: var(--accent-deep);
+      border-color: var(--accent-deep);
+    }
+    button:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+    input[type="text"], input[type="url"], input[type="number"], select {
+      width: 100%;
+      max-width: 36rem;
+      background: #fff;
+      border: 1px solid var(--line);
+      color: var(--ink);
+      border-radius: 8px;
+      padding: 0.6rem 0.8rem;
+      font-family: var(--font-ui);
+      font-size: 0.95rem;
+      transition: border-color 0.18s var(--ease), box-shadow 0.18s var(--ease);
+    }
+    input:focus, select:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+
+    .frames {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+      gap: 0.75rem;
+    }
+    .frame {
+      position: relative;
+      padding: 0;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      overflow: hidden;
+      background: #0e1014;
+      aspect-ratio: 16/9;
+      cursor: pointer;
+      transition: border-color 0.2s var(--ease), transform 0.2s var(--ease);
+    }
+    .frame:hover { transform: translateY(-2px); border-color: var(--line-strong); }
+    .frame img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .frame.selected {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px var(--accent-soft);
+    }
+    .frame .badge {
+      position: absolute;
+      top: 6px;
+      left: 6px;
+      background: var(--accent);
+      color: #fff;
+      font-weight: 700;
+      font-size: 0.72rem;
+      border-radius: 4px;
+      min-width: 1.35rem;
+      height: 1.35rem;
+      padding: 0 0.3rem;
+      display: grid;
+      place-items: center;
+      z-index: 1;
+    }
+    .frame .idx {
+      position: absolute;
+      bottom: 4px;
+      right: 6px;
+      font-size: 0.7rem;
+      color: #fff;
+      text-shadow: 0 1px 2px #000;
+    }
+    .pick-busy .frames { pointer-events: none; opacity: 0.65; }
+    .pick-busy #btnLookMore,
+    .pick-busy #btnLookClear { opacity: 0.5; pointer-events: none; }
+    .spinner {
+      display: inline-block;
+      width: 0.9rem;
+      height: 0.9rem;
+      border: 2px solid transparent;
+      border-top-color: currentColor;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      vertical-align: -0.15rem;
+      margin-left: 0.35rem;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .row { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; margin: 0.85rem 0; }
+    .field { margin: 0.85rem 0; }
+    .field label {
+      display: block;
+      font-size: 0.72rem;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 0.4rem;
+    }
+    .chips {
+      display: inline-flex;
+      flex-wrap: wrap;
+      gap: 0;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      overflow: hidden;
+      background: #fff;
+    }
+    .chip {
+      border: none;
+      border-right: 1px solid var(--line);
+      border-radius: 0;
+      background: transparent;
+      color: var(--ink-soft);
+      padding: 0.45rem 0.9rem;
+      cursor: pointer;
+      font-family: var(--font-ui);
+      font-size: 0.85rem;
+      font-weight: 500;
+      transition: background 0.18s var(--ease), color 0.18s var(--ease);
+    }
+    .chip:last-child { border-right: none; }
+    .chip:hover { background: #f3f5f7; color: var(--ink); }
+    .chip.active {
+      background: var(--accent-soft);
+      color: var(--accent-deep);
+      font-weight: 600;
+    }
+
+    .card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 1rem; }
+    .card {
+      background: linear-gradient(180deg, #fff 0%, #f7f9fb 100%);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 1rem 1.05rem 1.1rem;
+      transition: border-color 0.2s var(--ease), transform 0.2s var(--ease);
+    }
+    .card:hover { border-color: var(--line-strong); transform: translateY(-2px); }
+    .card h3 {
+      margin: 0 0 0.25rem;
+      font-family: var(--font-display);
+      font-size: 1.35rem;
+      font-weight: 600;
+    }
+    .thumbs { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-top: 0.65rem; }
+    .thumbs img, .look-thumbs img {
+      width: 72px; height: 72px; object-fit: cover; border-radius: 6px; border: 1px solid var(--line);
+    }
+    .look-thumbs img { width: 120px; height: 68px; }
+    .wardrobe-gallery {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+      gap: 0.85rem;
+      margin: 0.8rem 0 1.25rem;
+    }
+    .wardrobe-item, .wardrobe-scene {
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      background: #fff;
+      padding: 0.75rem;
+    }
+    .wardrobe-item img {
+      width: 100%; aspect-ratio: 4/3; object-fit: cover; border-radius: 7px;
+      background: #f1f3f5; border: 1px solid var(--line);
+    }
+    .wardrobe-placeholder {
+      width: 100%; aspect-ratio: 4/3; display: grid; place-items: center;
+      border: 1px dashed var(--line); border-radius: 7px; background: #f7f8fa;
+      color: var(--muted); font-size: 0.78rem; text-align: center; padding: 0.7rem;
+    }
+    .wardrobe-item h3 { margin: 0.55rem 0 0.2rem; font-size: 1rem; }
+    .wardrobe-item p { margin: 0.2rem 0; color: var(--muted); font-size: 0.78rem; }
+    .wardrobe-scenes { display: grid; gap: 0.9rem; }
+    .wardrobe-scene h3 { margin: 0 0 0.65rem; font-size: 1.05rem; }
+    .wardrobe-character {
+      display: grid; grid-template-columns: 105px minmax(160px, 1fr) 145px minmax(190px, 1.2fr);
+      gap: 0.75rem; align-items: center; padding: 0.7rem 0; border-top: 1px solid var(--line);
+    }
+    .wardrobe-character:first-of-type { border-top: 0; }
+    .wardrobe-portrait, .wardrobe-costume, .wardrobe-tryon {
+      width: 100%; aspect-ratio: 3/4; object-fit: cover; border-radius: 7px;
+      border: 1px solid var(--line); background: #f2f4f6;
+    }
+    .wardrobe-character strong { display: block; margin-top: 0.3rem; font-size: 0.82rem; }
+    .wardrobe-controls { display: grid; gap: 0.4rem; }
+    .wardrobe-controls select { width: 100%; }
+    .wardrobe-status { font-size: 0.75rem; color: var(--muted); }
+    @media (max-width: 820px) {
+      .wardrobe-character { grid-template-columns: 82px 1fr; }
+    }
+    .voice-box {
+      margin-top: 0.85rem;
+      padding-top: 0.85rem;
+      border-top: 1px solid var(--line);
+      display: grid;
+      gap: 0.5rem;
+    }
+    .voice-box h4 { margin: 0; font-size: 0.9rem; display: flex; gap: 0.5rem; align-items: center; }
+    .voice-badge { font-size: 0.7rem; padding: 0.1rem 0.45rem; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+    .voice-badge.ready { color: #1f7a3d; border-color: #9fd3b0; background: #eef9f1; }
+    .voice-badge.warn { color: #8a5a00; border-color: #e8cf94; background: #fff8e6; }
+    .voice-samples { display: grid; gap: 0.3rem; }
+    .voice-sample { display: flex; gap: 0.35rem; align-items: center; }
+    .voice-sample audio, .voice-box audio { height: 30px; max-width: 100%; }
+    .voice-consent { font-size: 0.74rem; color: var(--muted); line-height: 1.35; }
+    .voice-consent label { display: flex; gap: 0.4rem; align-items: flex-start; }
+    .voice-box .row { gap: 0.4rem; }
+    .voice-box input[type="text"] { min-width: 0; }
+    .motion-settings { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: flex-end; }
+    .motion-job { border: 1px solid var(--line); border-radius: 9px; padding: 0.7rem 0.85rem; background: #fff; margin: 0.8rem 0; }
+    .motion-job progress { width: 100%; }
+    .motion-beats { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 0.9rem; margin-top: 0.8rem; }
+    .motion-beat { border: 1px solid var(--line); border-radius: 9px; background: #fff; padding: 0.7rem; display: grid; gap: 0.45rem; }
+    .motion-beat img, .motion-beat video { width: 100%; aspect-ratio: 16/9; object-fit: cover; border-radius: 6px; background: #111; }
+    .motion-beat .meta { font-size: 0.75rem; color: var(--muted); }
+    .motion-beat .err { font-size: 0.75rem; color: #b42318; }
+    .motion-beat .row { gap: 0.35rem; }
+    .cast-search {
+      margin-top: 0.85rem;
+      padding-top: 0.85rem;
+      border-top: 1px solid var(--line);
+    }
+    .cast-search .search-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      align-items: center;
+      margin-bottom: 0.65rem;
+    }
+    .cast-search .search-row input[type="text"] {
+      flex: 1;
+      min-width: 10rem;
+      max-width: none;
+    }
+    .cast-search-hint {
+      margin: 0 0 0.55rem;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+    .cast-results {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+      gap: 0.45rem;
+    }
+    .cast-result {
+      position: relative;
+      padding: 0;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      overflow: hidden;
+      background: #0e1014;
+      aspect-ratio: 1;
+      cursor: pointer;
+      transition: border-color 0.18s var(--ease), transform 0.18s var(--ease);
+    }
+    .cast-result:hover:not(:disabled) {
+      border-color: var(--accent);
+      transform: translateY(-1px);
+    }
+    .cast-result:disabled { opacity: 0.55; cursor: wait; }
+    .cast-result img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .cast-result .pick-label {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      padding: 0.25rem 0.3rem;
+      font-size: 0.62rem;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      text-align: center;
+      color: #fff;
+      background: linear-gradient(transparent, rgba(8, 71, 74, 0.92));
+      opacity: 0;
+      transition: opacity 0.18s var(--ease);
+    }
+    .cast-result:hover .pick-label { opacity: 1; }
+    .cast-result.applying .pick-label { opacity: 1; content: none; }
+    .cast-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.65rem;
+      align-items: flex-end;
+      margin: 0.85rem 0 1rem;
+    }
+    .cast-toolbar .field {
+      margin: 0;
+      flex: 1 1 11rem;
+      min-width: 9rem;
+    }
+    .cast-toolbar .field label {
+      display: block;
+      font-size: 0.72rem;
+      color: var(--muted);
+      margin-bottom: 0.25rem;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+    }
+    .cast-name-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.35rem;
+      margin: 0 0 1rem;
+      max-height: 7.5rem;
+      overflow: auto;
+      padding-bottom: 0.15rem;
+    }
+    .cast-name-pills button {
+      font-size: 0.75rem;
+      padding: 0.22rem 0.6rem;
+      border-radius: 999px;
+    }
+    .cast-name-pills button.muted { opacity: 0.4; }
+    .card .card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 0.5rem;
+    }
+    .card .card-head h3 { margin: 0; }
+    button.danger {
+      background: transparent;
+      border-color: rgba(180, 70, 70, 0.45);
+      color: #a33;
+    }
+    button.danger:hover:not(:disabled) {
+      background: rgba(180, 50, 50, 0.08);
+    }
+    .scene-block { margin: 1rem 0; border-top: 1px solid var(--line); padding-top: 1rem; }
+    .shot-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0.9rem; }
+    .beat-scene-body .shot-grid { margin-top: 0.35rem; }
+    .shot-card {
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 0.55rem;
+    }
+    .shot-card img {
+      width: 100%;
+      aspect-ratio: 16/9;
+      object-fit: cover;
+      border-radius: 6px;
+      background: #12151a;
+      border: 1px solid var(--line);
+      display: block;
+    }
+    .shot-card .cap { font-size: 0.8rem; color: var(--muted); margin-top: 0.4rem; }
+    .still-wrap { position: relative; }
+    .still-sub {
+      position: absolute; left: 6%; right: 6%; bottom: 6%;
+      text-align: center; color: #fff; font-size: 0.72rem; line-height: 1.25;
+      text-shadow: 0 1px 2px #000, 0 0 4px #000;
+      background: rgba(0,0,0,0.35); padding: 0.15rem 0.4rem; border-radius: 4px;
+      pointer-events: none;
+    }
+    .still-sub b { display: block; color: #f2c46d; font-size: 0.85em; letter-spacing: 0.04em; font-weight: 600; }
+    .slideshow-frame .still-sub { font-size: 1.05rem; bottom: 5%; left: 10%; right: 10%; }
+    .ed-wrap { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 1rem; align-items: start; }
+    @media (max-width: 1000px) { .ed-wrap { grid-template-columns: 1fr; } }
+    .ed-viewer { position: relative; background: #000; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; }
+    .ed-viewer video, .ed-viewer img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+    .ed-viewer .ed-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #8b95a3; font-size: 0.9rem; }
+    .ed-viewer [hidden] { display: none !important; }
+    .ed-sub {
+      position: absolute; left: 50%; bottom: 7%; transform: translateX(-50%); width: max-content; max-width: 80%;
+      text-align: center; color: #fff; font-size: 1rem; line-height: 1.3;
+      background: rgba(20,22,26,0.72); border-radius: 6px; padding: 0.3rem 0.8rem; pointer-events: none;
+    }
+    .ed-sub b { display: block; color: #e8c478; font-size: 0.72em; letter-spacing: 0.05em; }
+    .ed-transport { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; margin: 0.6rem 0; }
+    .ed-transport .ed-time { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 0.85rem; min-width: 7rem; }
+    .ed-timeline { display: grid; grid-template-columns: 92px minmax(0, 1fr); border-radius: 8px; background: #14171c; color: #dfe3e8; overflow: hidden; }
+    .ed-labels > div { height: 48px; display: flex; align-items: center; padding-left: 0.6rem; font-size: 0.72rem; border-bottom: 1px solid #222831; color: #aab3bf; }
+    .ed-labels > div.ruler { height: 24px; }
+    .ed-tracks { overflow-x: auto; position: relative; }
+    .ed-inner { position: relative; }
+    .ed-ruler { height: 24px; position: relative; border-bottom: 1px solid #2a313b; cursor: pointer; }
+    .ed-tick { position: absolute; top: 0; height: 100%; border-left: 1px solid #39414d; font-size: 0.62rem; padding-left: 3px; color: #8b95a3; }
+    .ed-row { height: 48px; position: relative; border-bottom: 1px solid #222831; }
+    .ed-block {
+      position: absolute; top: 5px; bottom: 5px; border-radius: 5px; overflow: hidden; font-size: 0.66rem;
+      padding: 2px 5px; box-sizing: border-box; cursor: pointer; border: 1px solid rgba(255,255,255,0.14);
+      white-space: nowrap; text-overflow: ellipsis; user-select: none;
+    }
+    .ed-block.sel { outline: 2px solid #f2c46d; outline-offset: -1px; }
+    .ed-pic { background-size: cover; background-position: center; background-color: #2a2f37; color: #fff; text-shadow: 0 1px 2px #000; }
+    .ed-pic.still { border-style: dashed; opacity: 0.8; }
+    .ed-voice { background: #24527d; cursor: grab; padding: 0; }
+    .ed-voice.locked { cursor: pointer; background: #34495e; }
+    .ed-voice canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .ed-voice span { position: relative; padding: 2px 5px; display: inline-block; }
+    .ed-note { background: transparent; border-style: dashed; color: #8b95a3; }
+    .ed-amb { background: #33473a; }
+    .ed-amb.duck-mute { background: #563535; }
+    .ed-amb.duck-none { background: #3e5a45; }
+    .ed-subbar { background: #6b5a2e; cursor: move; }
+    .ed-subbar.locked { cursor: pointer; opacity: 0.7; }
+    .ed-subbar .h { position: absolute; top: 0; bottom: 0; width: 8px; cursor: ew-resize; background: rgba(255,255,255,0.22); }
+    .ed-subbar .h.l { left: 0; } .ed-subbar .h.r { right: 0; }
+    .ed-playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: #f25f5c; pointer-events: none; z-index: 3; }
+    .ed-insp { border: 1px solid var(--line); border-radius: 8px; padding: 0.8rem; background: #fff; }
+    .ed-insp h3 { margin: 0 0 0.3rem; font-size: 1rem; }
+    .ed-insp .field { margin: 0.55rem 0; }
+    .ed-insp input[type="range"] { width: 100%; }
+    .ed-insp .val { float: right; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 0.8rem; }
+    .ed-insp .hint { font-size: 0.75rem; color: var(--muted); margin: 0.3rem 0; }
+    .shot-card .shot-meta {
+      display: flex;
+      gap: 0.45rem;
+      align-items: baseline;
+      margin-bottom: 0.35rem;
+      font-size: 0.72rem;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .shot-card .shot-meta .ord { color: var(--accent); font-variant-numeric: tabular-nums; }
+    .shot-card .empty-still {
+      width: 100%;
+      aspect-ratio: 16/9;
+      border-radius: 6px;
+      border: 1px dashed var(--line);
+      background: #f4f6f8;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--muted);
+      font-size: 0.8rem;
+    }
+    .scene-attrs {
+      display: grid;
+      gap: 0.85rem;
+      margin: 0 0 0.95rem;
+      padding: 0.85rem 0.95rem;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #fff;
+    }
+    .scene-attrs h4 {
+      margin: 0 0 0.35rem;
+      font-size: 0.72rem;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--muted);
+      font-weight: 700;
+    }
+    .scene-attrs .attr-block { display: flex; flex-direction: column; gap: 0.45rem; }
+    .scene-attrs textarea {
+      width: 100%;
+      min-height: 3.2rem;
+      resize: vertical;
+      font: inherit;
+      font-size: 0.86rem;
+      line-height: 1.4;
+      padding: 0.55rem 0.65rem;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: #fbfcfd;
+      color: var(--ink);
+    }
+    .scene-attrs .costume-row {
+      display: grid;
+      grid-template-columns: 7.5rem 1fr;
+      gap: 0.55rem;
+      align-items: start;
+    }
+    .scene-attrs .costume-row label {
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding-top: 0.45rem;
+      color: var(--ink);
+    }
+    .scene-attrs .cast-editor {
+      display: flex;
+      flex-direction: column;
+      gap: 0.55rem;
+      margin-bottom: 0.75rem;
+      padding: 0.65rem 0.75rem;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #f6f8fa;
+    }
+    .scene-attrs .cast-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.35rem;
+    }
+    .scene-attrs .cast-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      padding: 0.25rem 0.45rem 0.25rem 0.55rem;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: #fff;
+      font-size: 0.78rem;
+      font-weight: 600;
+    }
+    .scene-attrs .cast-chip button {
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 0.95rem;
+      line-height: 1;
+      padding: 0 0.15rem;
+    }
+    .scene-attrs .cast-chip button:hover {
+      color: #b42318;
+    }
+    .scene-attrs .cast-add-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+      align-items: center;
+    }
+    .scene-attrs .cast-add-row select {
+      flex: 1 1 12rem;
+      min-width: 10rem;
+      font: inherit;
+      font-size: 0.84rem;
+      padding: 0.4rem 0.5rem;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: #fff;
+    }
+    .scene-attrs .hint {
+      margin: 0;
+      font-size: 0.75rem;
+      color: var(--muted);
+    }
+    .scene-attrs .attr-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+      align-items: center;
+    }
+    .review-scene-tools {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+      margin: 0 0 0.85rem;
+    }
+    /* Must beat body.sb-body > * { position:relative; z-index:1 } from scriptbox.css */
+    body.sb-body > .slideshow-overlay,
+    .slideshow-overlay {
+      position: fixed !important;
+      inset: 0;
+      z-index: 10000 !important;
+      background: rgba(8, 14, 18, 0.88);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1.25rem;
+      pointer-events: auto;
+    }
+    body.sb-body > .slideshow-overlay[hidden],
+    .slideshow-overlay[hidden] { display: none !important; }
+    .slideshow-panel {
+      width: min(1100px, 100%);
+      max-height: 94vh;
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+      color: #f4f7f8;
+    }
+    .slideshow-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 1rem;
+    }
+    .slideshow-top h3 {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: 1.25rem;
+      font-weight: 600;
+    }
+    .slideshow-top .meta { color: rgba(244,247,248,0.7); font-size: 0.85rem; }
+    .slideshow-frame {
+      position: relative;
+      background: #000;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid rgba(255,255,255,0.12);
+      min-height: 40vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .slideshow-frame img {
+      width: 100%;
+      max-height: 68vh;
+      object-fit: contain;
+      display: block;
+    }
+    .slideshow-cap {
+      margin: 0;
+      font-size: 0.92rem;
+      line-height: 1.45;
+      color: rgba(244,247,248,0.88);
+      max-height: 4.5rem;
+      overflow: auto;
+    }
+    .slideshow-nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      align-items: center;
+    }
+    .slideshow-nav button {
+      background: rgba(255,255,255,0.08);
+      border-color: rgba(255,255,255,0.2);
+      color: #fff;
+    }
+    .slideshow-nav button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+    }
+    .progress {
+      height: 6px;
+      background: #e4e8ee;
+      border-radius: 3px;
+      overflow: hidden;
+      margin: 0.85rem 0;
+    }
+    .progress > span {
+      display: block;
+      height: 100%;
+      background: linear-gradient(90deg, var(--accent), #1a8a8f);
+      width: 0%;
+      transition: width 0.4s var(--ease);
+    }
+    .advanced {
+      margin-top: 2.25rem;
+      border-top: 1px solid var(--line);
+      padding-top: 1.1rem;
+    }
+    .advanced summary {
+      cursor: pointer;
+      color: var(--muted);
+      font-size: 0.88rem;
+      font-weight: 500;
+    }
+    .advanced summary:hover { color: var(--ink); }
+    video {
+      width: 100%;
+      max-width: 720px;
+      border-radius: 8px;
+      background: #000;
+      margin-top: 0.75rem;
+      border: 1px solid var(--line);
+    }
+    .beat-list { margin-top: 0.5rem; display: flex; flex-direction: column; gap: 0.65rem; }
+    .beat-scene {
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: linear-gradient(180deg, #fff 0%, #f8fafb 100%);
+      padding: 0;
+      overflow: hidden;
+    }
+    .beat-scene-toggle {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      padding: 0.85rem 1.05rem;
+      border: none;
+      border-radius: 0;
+      background: transparent;
+      color: var(--ink);
+      text-align: left;
+      cursor: pointer;
+      font-family: var(--font-ui);
+      transform: none;
+    }
+    .beat-scene-toggle:hover {
+      background: rgba(11, 95, 99, 0.04);
+      border-color: transparent;
+      transform: none;
+    }
+    .beat-scene-toggle .chev {
+      flex-shrink: 0;
+      width: 1.1rem;
+      color: var(--muted);
+      font-size: 0.75rem;
+      transition: transform 0.2s var(--ease);
+    }
+    .beat-scene.open .beat-scene-toggle .chev { transform: rotate(90deg); color: var(--accent); }
+    .beat-scene-toggle .scene-title {
+      flex: 1;
+      min-width: 0;
+      font-family: var(--font-display);
+      font-size: 1.15rem;
+      font-weight: 600;
+      line-height: 1.25;
+    }
+    .beat-scene-toggle .scene-meta {
+      flex-shrink: 0;
+      font-size: 0.72rem;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .beat-scene-header-actions {
+      display: flex;
+      flex-shrink: 0;
+      gap: 0.35rem;
+      align-items: center;
+      margin-left: 0.35rem;
+    }
+    .beat-scene-header-actions button {
+      padding: 0.35rem 0.65rem;
+      font-size: 0.78rem;
+      transform: none;
+    }
+    .beat-scene-header-actions button:hover { transform: none; }
+    .beat-scene-top {
+      display: flex;
+      align-items: stretch;
+      gap: 0.35rem;
+      padding-right: 0.65rem;
+    }
+    .beat-scene-top .beat-scene-toggle { flex: 1; min-width: 0; }
+    .beat-scene-body {
+      display: none;
+      padding: 0 1.05rem 1.1rem;
+      border-top: 1px solid var(--line);
+    }
+    .beat-scene.open .beat-scene-body { display: block; padding-top: 0.9rem; }
+    .beat-scene .scene-head { display: flex; flex-wrap: wrap; gap: 0.55rem; align-items: flex-end; margin-bottom: 0.55rem; }
+    .beat-scene .scene-head input[type="text"] { max-width: none; flex: 1; min-width: 12rem; }
+    .beat-scene .default-hint { font-size: 0.8rem; color: var(--muted); width: 100%; margin: 0 0 0.55rem; }
+    .beat-rows { display: flex; flex-direction: column; gap: 0.4rem; }
+    .beat-row {
+      display: grid;
+      grid-template-columns: 3.5rem 4.75rem 1fr;
+      gap: 0.5rem;
+      align-items: start;
+      padding: 0.5rem 0.65rem;
+      border-radius: 6px;
+      background: #fff;
+      border: 1px solid var(--line);
+      font-size: 0.86rem;
+    }
+    .beat-row .ord { color: var(--accent); font-weight: 700; font-variant-numeric: tabular-nums; }
+    .beat-row .kind {
+      color: var(--muted);
+      text-transform: uppercase;
+      font-size: 0.68rem;
+      letter-spacing: 0.06em;
+      font-weight: 600;
+      padding-top: 0.2rem;
+    }
+    .beat-row .body { color: var(--ink); white-space: pre-wrap; word-break: break-word; }
+
+    .empty-beats {
+      color: var(--muted);
+      margin: 1rem 0;
+      padding: 1.5rem;
+      border: 1px dashed var(--line-strong);
+      border-radius: var(--radius);
+      text-align: center;
+      background: rgba(255, 255, 255, 0.5);
+    }
+
+    @media (max-width: 720px) {
+      .topbar {
+        grid-template-columns: 1fr;
+        padding: 1rem 1.1rem;
+      }
+      .project-title { max-width: 100%; }
+      .top-actions { justify-content: flex-start; }
+      .status { text-align: left; max-width: none; }
+      .wizard-wrap { padding-left: 1.1rem; padding-right: 1.1rem; }
+      main { padding: 1.15rem 1.1rem 2.5rem; }
+      .panel { padding: 1.25rem 1.15rem 1.4rem; }
+      .panel h2 { font-size: 1.65rem; }
+      .stat-row { grid-template-columns: 1fr; }
+      .beat-row { grid-template-columns: 2.75rem 1fr; }
+      .beat-row .kind { grid-column: 2; padding-top: 0; }
+      .beat-row .body { grid-column: 1 / -1; }
+    }
+  </style>
+</head>
+<body class="sb-body">
+  <div class="shell">
+  <header class="topbar">
+    <div class="brand-block">
+      <div class="brand-row">
+        <a class="brand-mark" href="/">ScriptBox</a>
+        <span class="brand-product">Storyboard</span>
+      </div>
+      <p class="project-title" id="pageTitle">New production</p>
+    </div>
+    <div class="top-actions">
+      <a class="meta-link" href="/">Projects</a>
+      <a class="meta-link" id="editLink" href="/edit">Edit script</a>
+      <a class="meta-link" id="feedbackLink" href="/feedback">Image feedback</a>
+      <div class="status" id="statusLine">Loading…</div>
+    </div>
+  </header>
+  <div class="wizard-wrap">
+    <nav class="wizard-nav" id="wizardNav" aria-label="Storyboard steps"></nav>
+  </div>
+  <main>
+    <section class="panel" data-step="script" id="step-script"></section>
+    <section class="panel hidden" data-step="scenes" id="step-scenes"></section>
+    <section class="panel hidden" data-step="cast" id="step-cast"></section>
+    <section class="panel hidden" data-step="look" id="step-look"></section>
+    <section class="panel hidden" data-step="wardrobe" id="step-wardrobe"></section>
+    <section class="panel hidden" data-step="generate" id="step-generate"></section>
+    <section class="panel hidden" data-step="review" id="step-review"></section>
+    <section class="panel hidden" data-step="motion" id="step-motion"></section>
+    <section class="panel hidden" data-step="edit" id="step-edit"></section>
+    <section class="panel hidden" data-step="assemble" id="step-assemble"></section>
+  </main>
+  </div>
+
+  <div id="slideshowOverlay" class="slideshow-overlay" hidden>
+    <div class="slideshow-panel" role="dialog" aria-modal="true" aria-label="Scene slideshow">
+      <div class="slideshow-top">
+        <h3 id="slideshowTitle">Slideshow</h3>
+        <span class="meta" id="slideshowMeta"></span>
+      </div>
+      <div class="slideshow-frame" id="slideshowFrame"></div>
+      <p class="slideshow-cap" id="slideshowCap"></p>
+      <div class="slideshow-nav">
+        <button type="button" id="slideshowPrev">← Prev</button>
+        <button type="button" id="slideshowNext">Next →</button>
+        <button type="button" class="primary" id="slideshowAssemble">Assemble this scene</button>
+        <button type="button" id="slideshowClose">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STEPS = [
+      { id: 'script', label: 'Upload' },
+      { id: 'scenes', label: 'Scenes' },
+      { id: 'cast', label: 'Cast' },
+      { id: 'look', label: 'Look' },
+      { id: 'wardrobe', label: 'Wardrobe' },
+      { id: 'generate', label: 'Generate' },
+      { id: 'review', label: 'Review' },
+      { id: 'motion', label: 'Motion' },
+      { id: 'edit', label: 'Edit' },
+      { id: 'assemble', label: 'Assemble' },
+    ];
+    let DATA = {};
+    let STEP = 'script';
+    let selectedMood = 'cinematic';
+    let assetBust = Date.now();
+    let selectedSequence = '';
+    let lookSessionId = null;
+    let lookTotalFrames = 0;
+    let lookSelectionOrder = [];
+    const LOOK_PICK_TARGET = 5;
+    let lookScope = 'global'; // 'global' | 'scene'
+    let lookSequenceId = '';
+    let castSearchOpenId = '';
+    let castSearchByChar = {}; // cid -> { sessionId, query, results }
+    let castFilter = '';
+    let sceneOpenId = null; // null = auto-open first once; '' = all collapsed
+    let reviewOpenId = null; // same accordion UX as Scenes
+    let slideshow = null; // { seqId, title, slides:[{url,cap,shotId}], index }
+    let generationRunning = false;
+    let generationEvents = [];
+    let generationProgress = { done: 0, total: 0, message: 'Generation activity' };
+    let generationAudit = null;
+    let generationAuditRunId = '';
+    let wardrobeRunning = false;
+    let wardrobeEvents = [];
+    let wardrobeAudit = null;
+    let VOICE_CONFIG = null;
+    let STOCK_VOICES = null;
+    let stockVoicesLoading = false;
+    let voiceRecorder = null; // { cid, recorder, chunks }
+    let MOTION = null;
+    let motionSequence = '';
+    let motionPollTimer = null;
+
+
+    function projectId() {
+      return new URLSearchParams(location.search).get('p') || '';
+    }
+    function withPid(path) {
+      const pid = projectId();
+      const join = path.includes('?') ? '&' : '?';
+      return pid ? `${path}${join}project_id=${encodeURIComponent(pid)}` : path;
+    }
+    function esc(s) {
+      return String(s ?? '').replace(/[&<>"']/g, (c) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[c]));
+    }
+    function setStatus(msg) {
+      document.getElementById('statusLine').textContent = msg || '';
+    }
+    async function fetchJson(url, opts) {
+      const res = await fetch(url, opts);
+      const text = await res.text();
+      let data;
+      try { data = JSON.parse(text); } catch { data = { detail: text }; }
+      if (!res.ok) {
+        const d = data.detail;
+        throw new Error(d && typeof d === 'object' ? (d.message || JSON.stringify(d)) : (d || data.message || res.statusText));
+      }
+      return data;
+    }
+    async function postJson(url, body, method) {
+      return fetchJson(url, {
+        method: method || 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: body ? JSON.stringify(body) : '{}',
+      });
+    }
+    function assetUrl(rel) {
+      if (!rel) return '';
+      if (String(rel).startsWith('/api/')) return `${rel}${rel.includes('?') ? '&' : '?'}t=${assetBust}`;
+      return `${withPid('/api/prepro/asset')}&path=${encodeURIComponent(rel)}&t=${assetBust}`;
+    }
+    function newProjectId() {
+      const a = crypto.getRandomValues(new Uint8Array(8));
+      return 'sb-' + Array.from(a, (b) => b.toString(16).padStart(2, '0')).join('');
+    }
+    function ensureProject() {
+      if (projectId()) return projectId();
+      const id = newProjectId();
+      const u = new URL(location.href);
+      u.searchParams.set('p', id);
+      history.replaceState({}, '', u);
+      document.getElementById('editLink').href = `/edit?p=${encodeURIComponent(id)}`;
+      document.getElementById('feedbackLink').href = `/feedback?p=${encodeURIComponent(id)}`;
+      return id;
+    }
+    function stillCount() {
+      const shots = (DATA.assets || {}).shots || [];
+      return shots.filter((s) =>
+        s.has_selected || s.has_pending || s.selected_url || s.pending_url || s.preview_url
+      ).length;
+    }
+
+    function generationEvent(message, kind = '') {
+      const stamp = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      generationEvents.push({ message, kind, stamp });
+      generationEvents = generationEvents.slice(-100);
+      const log = document.getElementById('generationLog');
+      if (!log) return;
+      log.innerHTML = generationEvents.map((event) =>
+        `<li class="${esc(event.kind)}">${esc(event.stamp)} · ${esc(event.message)}</li>`
+      ).join('');
+      log.scrollTop = log.scrollHeight;
+    }
+
+    function updateGenerationProgress(done, total, message) {
+      generationProgress = { done, total, message: message || 'Preparing…' };
+      const label = document.getElementById('generationLiveLabel');
+      const count = document.getElementById('generationLiveCount');
+      const bar = document.getElementById('generationLiveBar');
+      const panel = document.getElementById('generationLive');
+      if (panel) panel.hidden = false;
+      if (label) label.textContent = message || 'Preparing…';
+      if (count) count.textContent = `${done} / ${total}`;
+      if (bar) bar.style.width = `${total ? Math.round((done / total) * 100) : 0}%`;
+    }
+
+    function usd(value) {
+      return Number(value || 0).toLocaleString(undefined, { style: 'currency', currency: 'USD', minimumFractionDigits: 4, maximumFractionDigits: 6 });
+    }
+
+    function auditPanelHtml(report) {
+      if (!report) return '';
+      const totals = report.totals || {};
+      const run = report.run || {};
+      const ops = Object.entries(report.by_operation || {}).map(([name, row]) =>
+        `<li>${esc(name)} · ${row.calls || 0} calls · exact ${usd(row.exact_usd)} · estimated ${usd(row.estimated_usd)}</li>`
+      ).join('');
+      const rel = run.run_id ? `audit/runs/${run.run_id}/summary.json` : '';
+      return `
+        <div class="generation-live-head">
+          <span>API cost audit · ${esc(run.status || 'running')}</span>
+          <span>${esc(run.run_id || '')}</span>
+        </div>
+        <div class="cost-audit-grid">
+          <div class="cost-audit-metric"><strong>${usd(totals.exact_usd)}</strong><span>exact provider usage</span></div>
+          <div class="cost-audit-metric"><strong>${usd(totals.estimated_usd)}</strong><span>clearly marked estimates</span></div>
+          <div class="cost-audit-metric"><strong>${totals.calls || 0}</strong><span>API calls logged</span></div>
+          <div class="cost-audit-metric"><strong>${totals.unknown_cost_calls || 0}</strong><span>unknown-cost calls</span></div>
+        </div>
+        <ol class="generation-log">${ops || '<li>No API calls recorded yet.</li>'}</ol>
+        ${rel ? `<p><a class="meta-link" href="${esc(assetUrl(rel))}" target="_blank" rel="noopener">Open complete JSON audit report</a></p>` : ''}
+      `;
+    }
+
+    function storyReviewHtml(review) {
+      if (!review) return '';
+      const meta = review.meta || {};
+      const issues = review.issues || [];
+      const kinds = { error: 'error', warning: 'current', info: '' };
+      const rows = issues.map((issue) => {
+        const where = issue.scene_index
+          ? `Scene ${issue.scene_index}${issue.heading ? ` · ${issue.heading}` : ''}${issue.beat ? ` · ${issue.beat}` : ''}`
+          : 'Whole script';
+        return `<li class="${kinds[issue.severity] ?? ''}">${esc(issue.severity)} · ${esc(where)} · ${esc(issue.kind)}: ${esc(issue.message)}</li>`;
+      }).join('');
+      const planned = `${meta.scenes_with_beat_plan || 0} / ${meta.scenes || 0} scenes shot-planned`;
+      const empty = review.source === 'llm' ? 'No continuity issues found.' : `Review not run (${meta.llm || 'LLM unavailable'}).`;
+      return `
+        <div class="generation-live-head">
+          <span>Story plan review · ${esc(review.source === 'llm' ? `${issues.length} issue${issues.length === 1 ? '' : 's'}` : 'heuristic plan')}</span>
+          <span>${esc(planned)}</span>
+        </div>
+        ${review.analysis ? `<p class="lead">${esc(review.analysis)}</p>` : ''}
+        <ol class="generation-log">${rows || `<li>${esc(empty)}</li>`}</ol>
+        <p class="lead">Fix issues by editing the script or the hand-edited story pack, then recompute.</p>
+      `;
+    }
+
+    function updateGenerationAudit(report) {
+      generationAudit = report || generationAudit;
+      if (report?.run?.run_id) generationAuditRunId = report.run.run_id;
+      const panel = document.getElementById('costAuditPanel');
+      if (panel && generationAudit) {
+        panel.hidden = false;
+        panel.innerHTML = auditPanelHtml(generationAudit);
+      }
+    }
+
+    function missingShots(sequenceId) {
+      const assets = new Map(((DATA.assets || {}).shots || []).map((asset) => [asset.shot_id, asset]));
+      return (DATA.shots || []).filter((shot) => {
+        if (sequenceId && shot.sequence_id !== sequenceId) return false;
+        const asset = assets.get(shot.id) || {};
+        return !(asset.has_selected || asset.has_pending || asset.selected_url || asset.pending_url || asset.preview_url);
+      });
+    }
+
+    async function runLiveGeneration(sequenceId) {
+      if (!projectId()) { setStatus('Upload a script first.'); return; }
+      if (generationRunning) { setStatus('Generation is already running.'); return; }
+      if (!sequenceId) { setStatus('Pick a scene first.'); return; }
+      const provider = document.getElementById('genProvider')?.value || 'auto';
+      const targets = missingShots(sequenceId);
+      if (!targets.length) {
+        setStatus('No missing stills in this selection.');
+        generationEvent('Nothing to generate — all selected beats already have a still.', 'success');
+        return;
+      }
+
+      generationRunning = true;
+      generationEvents = [];
+      document.querySelectorAll('#step-generate button').forEach((button) => { button.disabled = true; });
+      updateGenerationProgress(0, targets.length, `Starting ${targets.length} missing beats via ${provider}`);
+      generationEvent(`Started ${targets.length} missing beats via ${provider}.`, 'current');
+      const callPlan = DATA.generation_call_plan || {};
+      const normalCalls = callPlan.model_calls_without_repair || { min: 2, max: 3 };
+      const maximumCalls = callPlan.maximum_model_calls || { min: 4, max: 5 };
+      generationEvent(
+        `Per beat call budget: ${normalCalls.min}–${normalCalls.max} model calls normally; ` +
+        `${maximumCalls.min}–${maximumCalls.max} if targeted repair is required. Provider fallback failures are extra and audited.`,
+        'current'
+      );
+      generationEvent(
+        `This ${targets.length}-beat run: ${targets.length * normalCalls.min}–${targets.length * normalCalls.max} ` +
+        `model calls if every beat passes first verification; up to ${targets.length * maximumCalls.min}–${targets.length * maximumCalls.max} ` +
+        `if every beat needs its one allowed repair.`,
+        'current'
+      );
+      let completed = 0;
+      let failed = 0;
+
+      try {
+        const started = await postJson(withPid('/api/prepro/audit/start'), {
+          label: 'Storyboard generation from UI',
+          scope: sequenceId || 'all scenes',
+          provider,
+          target_count: targets.length,
+        });
+        generationAuditRunId = started.run_id;
+        updateGenerationAudit(started.audit);
+        generationEvent(`Cost audit started: ${generationAuditRunId}.`, 'current');
+      } catch (err) {
+        generationRunning = false;
+        document.querySelectorAll('#step-generate button').forEach((button) => { button.disabled = false; });
+        setStatus(`Generation not started because audit logging failed: ${String(err.message || err)}`);
+        return;
+      }
+
+      try {
+        for (const shot of targets) {
+          const order = shot.beat_order || (DATA.shots || []).indexOf(shot) + 1;
+          const action = String(shot.action || shot.dialogue || '').replace(/\s+/g, ' ').trim();
+          updateGenerationProgress(completed, targets.length, `Generating beat ${order}: ${action || shot.id}`);
+          setStatus(`Generating beat ${order} of ${totalShots()} via ${provider}…`);
+          generationEvent(`Beat ${order} (${shot.id}) started${action ? ` — ${action.slice(0, 90)}` : ''}.`, 'current');
+
+          let out;
+          try {
+            out = await postJson(withPid('/api/prepro/generate'), {
+              shot_id: shot.id,
+              auto_approve: true,
+              provider,
+              max_attempts: 2,
+              audit_run_id: generationAuditRunId,
+            });
+          } catch (err) {
+            const detail = String(err.message || err);
+            failed += 1;
+            completed += 1;
+            generationEvent(`Beat ${order} failed and remains unresolved: ${detail}. Continuing with the next beat.`, 'error');
+            updateGenerationProgress(completed, targets.length, `Beat ${order} failed; continuing`);
+            setStatus(`Beat ${order} failed · continuing with the next unresolved beat`);
+            continue;
+          }
+
+          if (out.assets) DATA.assets = out.assets;
+          if (out.shots) DATA.shots = out.shots;
+          if (out.audit) updateGenerationAudit(out.audit);
+          for (const fallbackError of (out.fallback_errors || out.job?.api_errors || [])) {
+            generationEvent(`Beat ${order} fallback: ${fallbackError}`, 'error');
+          }
+          if (out.cursor_queued) {
+            const detail = out.detail || 'Queued for Cursor GenerateImage, but no Cursor worker is attached to this web app.';
+            failed += 1;
+            completed += 1;
+            generationEvent(`Beat ${order} queued for Cursor. ${detail} Continuing with the next beat.`, 'error');
+            updateGenerationProgress(completed, targets.length, `Beat ${order} queued; continuing`);
+            continue;
+          }
+
+          if (!out.accepted) {
+            completed += 1;
+            failed += 1;
+            assetBust = Date.now();
+            generationEvent(`Beat ${order} saved for review; it will not be used as trusted continuity. Continuing with the next beat.`, 'error');
+            updateGenerationProgress(completed, targets.length, `Beat ${order} needs review; continuing`);
+            setStatus(`Beat ${order} needs review · continuing with accepted continuity only`);
+            continue;
+          }
+
+          completed += 1;
+          assetBust = Date.now();
+          const providerUsed = out.model || provider;
+          const validation = out.accepted ? 'accepted' : (out.pending_review ? 'saved for review' : 'completed');
+          generationEvent(`Beat ${order} ${validation} via ${providerUsed}.`, out.accepted ? 'success' : '');
+          updateGenerationProgress(completed, targets.length, `Beat ${order} ${validation} via ${providerUsed}`);
+        }
+      } finally {
+        if (generationAuditRunId) {
+          try {
+            const finished = await postJson(withPid('/api/prepro/audit/finish'), {
+              run_id: generationAuditRunId,
+              status: failed ? 'completed_with_errors' : 'completed',
+            });
+            updateGenerationAudit(finished.audit);
+          } catch (err) {
+            generationEvent(`Audit finalization failed: ${String(err.message || err)}`, 'error');
+          }
+        }
+        generationRunning = false;
+        await refreshProjectData();
+        assetBust = Date.now();
+        renderGenerate();
+        updateGenerationProgress(completed, targets.length, failed ? 'Generation complete with unresolved beats' : 'Generation complete');
+        generationEvent(
+          `Finished: ${completed} attempted, ${failed} unresolved, ${stillCount()} of ${totalShots()} stills ready.`,
+          failed ? 'error' : 'success'
+        );
+        setStatus(`Generation complete · ${completed} attempted · ${failed} unresolved · ${stillCount()} / ${totalShots()} ready`);
+      }
+    }
+
+    /** Exact dialogue drawn by the app over text-free stills (legacy stills already carry it). */
+    function stillSubtitleHtml(sh) {
+      if (!sh || !sh.dialogue || sh.caption_in_still) return '';
+      const line = String(sh.dialogue).replace(/\s+/g, ' ').trim();
+      return `<div class="still-sub">${sh.speaker ? `<b>${esc(sh.speaker)}</b>` : ''}${esc(line.length > 220 ? line.slice(0, 217) + '…' : line)}</div>`;
+    }
+
+    /** Prefer newest pending still, then selected / API preview. */
+    function stillUrlForAsset(asset) {
+      if (!asset) return '';
+      return asset.preview_url || asset.pending_url || asset.selected_url || '';
+    }
+    function totalShots() {
+      return (DATA.shots || []).length;
+    }
+    function setProjectTitle(title) {
+      const el = document.getElementById('pageTitle');
+      if (el) el.textContent = title || 'New production';
+    }
+    async function refreshProjectData() {
+      if (!projectId()) return DATA;
+      try {
+        const next = await fetchJson(withPid('/api/prepro'));
+        DATA = next;
+        assetBust = Date.now();
+      } catch (_) { /* keep existing DATA */ }
+      return DATA;
+    }
+
+    function setStep(id) {
+      STEP = id;
+      const idx = STEPS.findIndex((s) => s.id === id);
+      document.querySelectorAll('.wizard-nav button').forEach((btn) => {
+        const bi = STEPS.findIndex((s) => s.id === btn.dataset.step);
+        btn.classList.toggle('active', btn.dataset.step === id);
+        btn.classList.toggle('done', bi >= 0 && idx >= 0 && bi < idx);
+      });
+      document.querySelectorAll('main .panel').forEach((el) => {
+        el.classList.toggle('hidden', el.dataset.step !== id);
+      });
+      const u = new URL(location.href);
+      u.searchParams.set('step', id);
+      history.replaceState({}, '', u);
+      if (id === 'review') {
+        // Reload assets so CLI / Cursor installs show up without a full page refresh.
+        refreshProjectData().then(() => renderStep(id));
+        return;
+      }
+      renderStep(id);
+    }
+    function renderNav() {
+      const nav = document.getElementById('wizardNav');
+      nav.innerHTML = STEPS.map((s, i) =>
+        `<button type="button" data-step="${s.id}"><span class="step-num">Step ${i + 1}</span><span class="step-label">${esc(s.label)}</span></button>`
+      ).join('');
+      nav.querySelectorAll('button').forEach((btn) => {
+        btn.addEventListener('click', () => setStep(btn.dataset.step));
+      });
+    }
+
+    function renderScript() {
+      const sync = DATA.storyboard_sync;
+      const sequences = DATA.sequences || [];
+
+      document.getElementById('step-script').innerHTML = `
+        <h2>Upload script</h2>
+        <p class="lead">Bring in a PDF screenplay. ScriptBox breaks it into scenes and drawable beats so your board stays production-ready.</p>
+        <div class="stat-row">
+          <div class="stat"><div class="n">${sequences.length}</div><div class="l">Scenes</div></div>
+          <div class="stat"><div class="n">${totalShots()}</div><div class="l">Beats</div></div>
+          <div class="stat"><div class="n">${(DATA.characters || []).length}</div><div class="l">Characters</div></div>
+        </div>
+        <div class="field">
+          <label>Script title (optional)</label>
+          <input type="text" id="scriptTitle" value="${esc(DATA.project_title || '')}" placeholder="My film" />
+        </div>
+        <div class="row">
+          <label class="file-btn primary">
+            Choose PDF
+            <input type="file" id="pdfInput" accept="application/pdf,.pdf" hidden />
+          </label>
+          <button type="button" id="btnRebuild">Rebuild from current script</button>
+          <button type="button" class="primary" id="btnNextScenes" ${sequences.length ? '' : 'disabled'}>Next: Scenes &amp; beats →</button>
+        </div>
+        <details class="advanced">
+          <summary>Advanced: import existing Codex board</summary>
+          <p class="lead">Optional. Pull accepted stills from a Codex output folder into this project.</p>
+          <div class="field">
+            <label>Folder path</label>
+            <input type="text" id="codexPath" value="" placeholder="output/imagegen/&lt;run-folder&gt;" />
+          </div>
+          <div class="row">
+            <button type="button" id="btnSyncCodex">Import Codex board</button>
+            ${sync ? `<span class="lead">Last sync: ${esc(sync.accepted)} accepted / ${esc(sync.pending)} pending</span>` : ''}
+          </div>
+        </details>
+      `;
+      document.getElementById('pdfInput').addEventListener('change', async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const pid = ensureProject();
+        const title = document.getElementById('scriptTitle').value || file.name.replace(/\.pdf$/i, '');
+        const fd = new FormData();
+        fd.append('file', file);
+        setStatus('Uploading script…');
+        try {
+          const url = withPid('/api/prepro/bootstrap') + `&title=${encodeURIComponent(title)}`;
+          const res = await fetch(url, { method: 'POST', body: fd });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.detail || 'Upload failed');
+          DATA = data;
+          setProjectTitle(DATA.project_title || pid);
+          document.getElementById('editLink').href = `/edit?p=${encodeURIComponent(pid)}`;
+          document.getElementById('feedbackLink').href = `/feedback?p=${encodeURIComponent(pid)}`;
+          setStatus(`Script ready · ${totalShots()} beats · add cast photos before generation`);
+          renderAll();
+          setStep('cast');
+        } catch (err) {
+          setStatus(String(err.message || err));
+        }
+      });
+      document.getElementById('btnRebuild').addEventListener('click', async () => {
+        if (!projectId()) { setStatus('Upload a script first.'); return; }
+        setStatus('Rebuilding beats…');
+        try {
+          DATA = await postJson(withPid('/api/prepro/compute'));
+          setStatus(`Rebuilt · ${totalShots()} beats`);
+          renderAll();
+        } catch (err) { setStatus(String(err.message || err)); }
+      });
+      document.getElementById('btnNextScenes').addEventListener('click', () => setStep('scenes'));
+      document.getElementById('btnSyncCodex')?.addEventListener('click', async () => {
+        if (!projectId()) ensureProject();
+        const source_dir = document.getElementById('codexPath').value.trim();
+        setStatus('Importing Codex board…');
+        try {
+          const out = await postJson(withPid('/api/prepro/sync-codex'), { source_dir, mode: 'hardlink' });
+          DATA = out.payload || DATA;
+          setStatus(`Imported · ${out.sync?.accepted || 0} stills`);
+          assetBust = Date.now();
+          renderAll();
+        } catch (err) { setStatus(String(err.message || err)); }
+      });
+    }
+
+    function renderScenes() {
+      const sequences = DATA.sequences || [];
+      const shots = DATA.shots || [];
+      if (sceneOpenId === null && sequences[0]) sceneOpenId = sequences[0].id;
+      if (
+        sceneOpenId
+        && sequences.length
+        && !sequences.some((s) => s.id === sceneOpenId)
+      ) {
+        sceneOpenId = sequences[0]?.id || '';
+      }
+      const bySeq = {};
+      shots.forEach((s) => {
+        const sid = s.sequence_id || '_';
+        if (!bySeq[sid]) bySeq[sid] = [];
+        bySeq[sid].push(s);
+      });
+      Object.values(bySeq).forEach((list) =>
+        list.sort((a, b) => (a.beat_order || 0) - (b.beat_order || 0))
+      );
+      const beatBlocks = sequences.length
+        ? sequences.map((seq, idx) => {
+            const beats = bySeq[seq.id] || [];
+            const defaultH = seq.default_scene_heading || seq.scene_heading || '';
+            const sourceH = seq.source_scene_heading || '';
+            const currentH = seq.scene_heading || defaultH;
+            const customized = currentH.trim().toUpperCase() !== String(defaultH).trim().toUpperCase();
+            const open = sceneOpenId === seq.id;
+            const rows = beats.map((b) => {
+              const body = b.dialogue
+                ? `${b.speaker ? b.speaker + ': ' : ''}${b.dialogue}`
+                : (b.action || '(empty beat)');
+              return `
+                <div class="beat-row">
+                  <span class="ord">#${esc(b.beat_order || '')}</span>
+                  <span class="kind">${esc(b.beat_kind || 'action')}</span>
+                  <span class="body">${esc(body)}</span>
+                </div>`;
+            }).join('') || '<p class="lead" style="margin:0">No drawable beats in this scene yet.</p>';
+            return `
+              <div class="beat-scene ${open ? 'open' : ''}" data-seq="${esc(seq.id)}">
+                <button type="button" class="beat-scene-toggle" aria-expanded="${open ? 'true' : 'false'}">
+                  <span class="chev" aria-hidden="true">▸</span>
+                  <span class="scene-title">${esc(currentH || seq.id)}</span>
+                  <span class="scene-meta">Scene ${idx + 1} · ${beats.length} beat${beats.length === 1 ? '' : 's'}</span>
+                </button>
+                <div class="beat-scene-body">
+                  <div class="scene-head">
+                    <div class="field" style="flex:1;margin:0;min-width:14rem">
+                      <label>Scene heading ${customized ? '(custom)' : '(suggested)'}</label>
+                      <input type="text" class="inp-scene-heading" value="${esc(currentH)}" />
+                    </div>
+                    <button type="button" class="btn-save-heading primary">Save heading</button>
+                    ${customized ? '<button type="button" class="btn-reset-heading">Reset to suggested</button>' : ''}
+                  </div>
+                  <p class="default-hint">Suggested title: ${esc(defaultH || '—')}${sourceH ? ` · Script: ${esc(sourceH)}` : ''}</p>
+                  <div class="beat-rows">${rows}</div>
+                </div>
+              </div>`;
+          }).join('')
+        : '<p class="empty-beats">Upload a PDF first to see scenes and beats here.</p>';
+
+      document.getElementById('step-scenes').innerHTML = `
+        <h2>Scenes &amp; beats</h2>
+        <p class="lead">Open one scene at a time. Lock its heading, scan drawable beats, then move on.</p>
+        <div class="stat-row">
+          <div class="stat"><div class="n">${sequences.length}</div><div class="l">Scenes</div></div>
+          <div class="stat"><div class="n">${totalShots()}</div><div class="l">Beats</div></div>
+        </div>
+        <div class="beat-list">${beatBlocks}</div>
+        <div class="row" style="margin-top:1rem">
+          <button type="button" id="btnBackScript">← Upload script</button>
+          <button type="button" class="primary" id="btnNextCast" ${sequences.length ? '' : 'disabled'}>Next: Cast photos →</button>
+        </div>
+      `;
+      document.getElementById('btnBackScript').onclick = () => setStep('script');
+      document.getElementById('btnNextCast').onclick = () => setStep('cast');
+      document.querySelectorAll('.beat-scene').forEach((card) => {
+        const seqId = card.dataset.seq;
+        card.querySelector('.beat-scene-toggle')?.addEventListener('click', () => {
+          sceneOpenId = sceneOpenId === seqId ? '' : seqId;
+          renderScenes();
+        });
+        const input = card.querySelector('.inp-scene-heading');
+        if (!input) return;
+        const save = async (heading) => {
+          if (!heading.trim()) { setStatus('Scene heading cannot be empty.'); return; }
+          setStatus('Saving scene heading…');
+          try {
+            DATA = await postJson(
+              withPid('/api/prepro/sequence') + `&sequence_id=${encodeURIComponent(seqId)}`,
+              { scene_heading: heading.trim() },
+              'PUT'
+            );
+            setStatus('Scene heading saved');
+            sceneOpenId = seqId;
+            renderScenes();
+          } catch (err) { setStatus(String(err.message || err)); }
+        };
+        card.querySelector('.btn-save-heading')?.addEventListener('click', () => save(input.value));
+        card.querySelector('.btn-reset-heading')?.addEventListener('click', () => {
+          const seq = (DATA.sequences || []).find((s) => s.id === seqId);
+          const def = seq?.default_scene_heading || seq?.scene_heading || '';
+          save(def);
+        });
+      });
+    }
+
+    function voiceBoxHtml(c) {
+      const v = c.voice || {};
+      const cfg = VOICE_CONFIG || {};
+      const recording = voiceRecorder && voiceRecorder.cid === c.id;
+      let badge = '<span class="voice-badge">no voice</span>';
+      if (v.ready) badge = `<span class="voice-badge ready">${esc(v.source || 'voice')} ready</span>`;
+      else if (v.elevenlabs_voice_id && v.requires_verification) badge = '<span class="voice-badge warn">needs ElevenLabs verification</span>';
+      const samples = (v.sample_paths || []).map((p, i) => `
+        <div class="voice-sample">
+          <audio controls preload="none" src="${esc(assetUrl((v.sample_urls || [])[i] || p))}"></audio>
+          <button type="button" class="danger btn-voice-sample-del" data-path="${esc(p)}" title="Delete sample">×</button>
+        </div>`).join('');
+      const assets = ((c.seedance_assets || {}).face || []).join(', ');
+      const offlineNote = cfg.offline ? ' · offline dry run (no ElevenLabs calls)' : (cfg.elevenlabs_available ? '' : ' · set ELEVENLABS_API_KEY to enable');
+      return `
+        <div class="voice-box">
+          <h4>Voice ${badge}</h4>
+          <p class="voice-consent" style="margin:0">Upload or record 1–2 minutes of clean speech (10 s minimum), then clone it. Or design a voice from the character notes, or pick a stock voice${esc(offlineNote)}.</p>
+          <div class="voice-samples">${samples || '<span class="lead">No samples yet</span>'}</div>
+          <div class="row">
+            <label class="file-btn">Upload voice
+              <input type="file" class="voice-file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.webm,.flac" hidden />
+            </label>
+            <button type="button" class="btn-voice-record ${recording ? 'primary' : ''}">${recording ? 'Stop &amp; save' : 'Record'}</button>
+          </div>
+          <div class="voice-consent">
+            <label><input type="checkbox" class="chk-voice-consent" /> <span>${esc((cfg.consent || {}).text || 'I confirm the voice owner consented to cloning.')}</span></label>
+            <input type="text" class="inp-voice-attest" placeholder="Name of the person attesting" maxlength="120" value="${esc((v.consent || {}).attested_name || '')}" />
+          </div>
+          <div class="row">
+            <button type="button" class="primary btn-voice-clone" ${(v.sample_paths || []).length ? '' : 'disabled'}>Clone voice</button>
+            <button type="button" class="btn-voice-design">Design voice</button>
+          </div>
+          ${stockVoiceRowHtml(v)}
+          <div class="row">
+            <button type="button" class="btn-voice-preview" ${v.ready ? '' : 'disabled'}>Preview first line</button>
+            ${v.requires_verification ? '<button type="button" class="btn-voice-refresh">Check verification</button>' : ''}
+            ${v.elevenlabs_voice_id ? '<button type="button" class="danger btn-voice-delete">Delete voice</button>' : ''}
+          </div>
+          ${v.preview_url ? `<audio controls preload="none" src="${esc(assetUrl(v.preview_url))}"></audio>` : ''}
+          <div class="field" style="margin:0">
+            <label>Seedance portrait asset IDs (authorised in BytePlus)</label>
+            <div class="row">
+              <input type="text" class="inp-seedance-assets" value="${esc(assets)}" placeholder="asset id, asset id" />
+              <button type="button" class="btn-seedance-assets">Save</button>
+            </div>
+          </div>
+        </div>`;
+    }
+
+    function stockVoiceLabel(sv) {
+      const l = sv.labels || {};
+      const traits = [l.gender, l.age, l.accent, l.description || l.descriptive, l.use_case || l['use case']]
+        .filter(Boolean).map((t) => String(t).replace(/_/g, ' '));
+      return traits.length ? `${sv.name || sv.voice_id} · ${traits.join(', ')}` : String(sv.name || sv.voice_id);
+    }
+
+    function stockVoiceRowHtml(v) {
+      const current = v.source === 'stock' ? (v.elevenlabs_voice_id || '') : '';
+      const list = Array.isArray(STOCK_VOICES) ? STOCK_VOICES : [];
+      if (!list.length) {
+        const why = stockVoicesLoading ? 'Loading your ElevenLabs voices…'
+          : (STOCK_VOICES && STOCK_VOICES.error ? STOCK_VOICES.error : 'Paste a voice ID from your ElevenLabs voice library.');
+        return `
+          <div class="row">
+            <input type="text" class="inp-voice-stock" placeholder="ElevenLabs voice ID" value="${esc(current)}" />
+            <button type="button" class="btn-voice-stock">Use stock voice</button>
+          </div>
+          <div style="font-size:0.75rem;color:var(--muted)">${esc(why)}</div>`;
+      }
+      const known = list.some((sv) => sv.voice_id === current);
+      const opts = list.map((sv) =>
+        `<option value="${esc(sv.voice_id)}" data-preview="${esc(sv.preview_url || '')}" ${sv.voice_id === current ? 'selected' : ''}>${esc(stockVoiceLabel(sv))}</option>`).join('');
+      return `
+        <div class="row">
+          <select class="sel-voice-stock" style="max-width:22rem">
+            <option value="">Pick a stock voice…</option>
+            ${opts}
+            <option value="__other" ${current && !known ? 'selected' : ''}>Other (paste a voice ID)…</option>
+          </select>
+          <button type="button" class="btn-voice-stock-play" title="Hear this voice">▶ Listen</button>
+          <button type="button" class="btn-voice-stock">Use stock voice</button>
+        </div>
+        <input type="text" class="inp-voice-stock" placeholder="ElevenLabs voice ID" value="${esc(current && !known ? current : '')}" ${current && !known ? '' : 'hidden'} />`;
+    }
+
+    async function ensureStockVoices() {
+      const cfg = VOICE_CONFIG || {};
+      if (STOCK_VOICES || stockVoicesLoading || !projectId() || cfg.offline || !cfg.elevenlabs_available) return;
+      stockVoicesLoading = true;
+      try {
+        STOCK_VOICES = (await fetchJson(withPid('/api/prepro/voice/stock'))).voices || [];
+      } catch (err) {
+        STOCK_VOICES = { error: `Could not load ElevenLabs voices (${err.message || err}). Paste a voice ID instead.` };
+      } finally {
+        stockVoicesLoading = false;
+      }
+    }
+
+    async function ensureVoiceConfig() {
+      if (VOICE_CONFIG || !projectId()) return;
+      try { VOICE_CONFIG = await fetchJson(withPid('/api/prepro/voice/config')); } catch (_) { VOICE_CONFIG = {}; }
+    }
+
+    async function uploadVoiceSample(cid, blob, filename) {
+      const fd = new FormData();
+      fd.append('file', blob, filename);
+      const res = await fetch(withPid('/api/prepro/character/voice/sample') + `&character_id=${encodeURIComponent(cid)}`, { method: 'POST', body: fd });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || 'Upload failed');
+      DATA.characters = data.characters || DATA.characters;
+    }
+
+    function bindVoiceBox(card, cid, cname) {
+      const run = async (label, fn) => {
+        setStatus(`${label} for ${cname || cid}…`);
+        try {
+          const out = await fn();
+          if (out && out.characters) DATA.characters = out.characters;
+          assetBust = Date.now();
+          setStatus(`${label} done`);
+          renderCast();
+        } catch (err) { setStatus(String(err.message || err)); }
+      };
+      const q = `&character_id=${encodeURIComponent(cid)}`;
+      card.querySelector('.voice-file')?.addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (file) run('Uploading voice sample', () => uploadVoiceSample(cid, file, file.name));
+      });
+      card.querySelector('.btn-voice-record')?.addEventListener('click', async () => {
+        if (voiceRecorder && voiceRecorder.cid === cid) {
+          voiceRecorder.recorder.stop();
+          return;
+        }
+        if (voiceRecorder) { setStatus('Finish the other recording first.'); return; }
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          const recorder = new MediaRecorder(stream);
+          const chunks = [];
+          recorder.ondataavailable = (ev) => { if (ev.data.size) chunks.push(ev.data); };
+          recorder.onstop = () => {
+            stream.getTracks().forEach((t) => t.stop());
+            voiceRecorder = null;
+            const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
+            const ext = (recorder.mimeType || '').includes('ogg') ? 'ogg' : ((recorder.mimeType || '').includes('mp4') ? 'm4a' : 'webm');
+            run('Saving recording', () => uploadVoiceSample(cid, blob, `recording.${ext}`));
+          };
+          voiceRecorder = { cid, recorder, chunks };
+          recorder.start();
+          setStatus('Recording… read naturally for at least 10 seconds, then press Stop & save.');
+          renderCast();
+        } catch (err) { setStatus(`Microphone unavailable: ${err.message || err}`); }
+      });
+      card.querySelectorAll('.btn-voice-sample-del').forEach((btn) => btn.addEventListener('click', () => {
+        if (!confirm('Delete this voice sample?')) return;
+        run('Deleting sample', () => fetchJson(withPid('/api/prepro/character/voice/sample') + q + `&path=${encodeURIComponent(btn.dataset.path)}`, { method: 'DELETE' }));
+      }));
+      card.querySelector('.btn-voice-clone')?.addEventListener('click', () => {
+        const confirmed = !!card.querySelector('.chk-voice-consent')?.checked;
+        const attested_name = (card.querySelector('.inp-voice-attest')?.value || '').trim();
+        if (!confirmed || attested_name.length < 2) { setStatus('Tick the consent box and enter the attesting name first.'); return; }
+        run('Cloning voice', () => postJson(withPid('/api/prepro/character/voice') + q, { source: 'clone', consent: { confirmed, attested_name } }));
+      });
+      card.querySelector('.btn-voice-design')?.addEventListener('click', () =>
+        run('Designing voice', () => postJson(withPid('/api/prepro/character/voice') + q, { source: 'designed' })));
+      const stockSel = card.querySelector('.sel-voice-stock');
+      stockSel?.addEventListener('change', () => {
+        const input = card.querySelector('.inp-voice-stock');
+        if (input) input.hidden = stockSel.value !== '__other';
+      });
+      card.querySelector('.btn-voice-stock-play')?.addEventListener('click', () => {
+        const url = stockSel?.selectedOptions[0]?.dataset.preview || '';
+        if (!url.startsWith('https://')) { setStatus('Pick a stock voice to hear it.'); return; }
+        new Audio(url).play().catch(() => setStatus('Could not play the voice sample.'));
+      });
+      card.querySelector('.btn-voice-stock')?.addEventListener('click', () => {
+        const picked = stockSel ? stockSel.value : '__other';
+        const stock_voice_id = (picked === '__other' ? (card.querySelector('.inp-voice-stock')?.value || '') : picked).trim();
+        if (!stock_voice_id) { setStatus('Pick a stock voice first.'); return; }
+        run('Setting stock voice', () => postJson(withPid('/api/prepro/character/voice') + q, { source: 'stock', stock_voice_id }));
+      });
+      card.querySelector('.btn-voice-preview')?.addEventListener('click', () =>
+        run('Speaking preview', () => postJson(withPid('/api/prepro/character/voice/preview') + q, {})));
+      card.querySelector('.btn-voice-refresh')?.addEventListener('click', () =>
+        run('Checking verification', () => postJson(withPid('/api/prepro/character/voice/refresh') + q, {})));
+      card.querySelector('.btn-voice-delete')?.addEventListener('click', () => {
+        if (!confirm('Delete this voice from ElevenLabs? Samples stay here until you delete them.')) return;
+        run('Deleting voice', () => fetchJson(withPid('/api/prepro/character/voice') + q, { method: 'DELETE' }));
+      });
+      card.querySelector('.btn-seedance-assets')?.addEventListener('click', () => {
+        const face = (card.querySelector('.inp-seedance-assets')?.value || '').split(/[\s,]+/).map((s) => s.trim()).filter(Boolean);
+        run('Saving Seedance assets', () => postJson(withPid('/api/prepro/character/seedance-assets') + q, { face }, 'PUT'));
+      });
+    }
+
+    function renderCast() {
+      if (!VOICE_CONFIG && projectId()) ensureVoiceConfig().then(() => { if (STEP === 'cast') renderCast(); });
+      else if (!STOCK_VOICES && !stockVoicesLoading && VOICE_CONFIG && VOICE_CONFIG.elevenlabs_available && !VOICE_CONFIG.offline) {
+        ensureStockVoices().then(() => { if (STEP === 'cast') renderCast(); });
+      }
+      const allChars = [...(DATA.characters || [])].sort(
+        (a, b) => (b.scene_count || 0) - (a.scene_count || 0)
+          || String(a.name || a.id || '').localeCompare(String(b.name || b.id || ''))
+      );
+      const q = (castFilter || '').trim().toLowerCase();
+      const chars = q
+        ? allChars.filter((c) => {
+            const blob = `${c.name || ''} ${c.id || ''} ${c.likeness_actor || ''} ${c.actor_name || ''}`.toLowerCase();
+            return blob.includes(q);
+          })
+        : allChars;
+      const searchReady = !!(DATA.google_image_search && DATA.google_image_search.configured);
+      const pills = allChars.map((c) => {
+        const hit = !q || `${c.name || ''}`.toLowerCase().includes(q);
+        return `<button type="button" class="cast-jump ${hit ? '' : 'muted'}" data-jump="${esc(c.id)}">${esc(c.name || c.id)} <span style="opacity:.55">${c.scene_count || 0}</span></button>`;
+      }).join('');
+      const cards = chars.map((c) => {
+        const thumbs = (c.likeness_urls || []).map((u, i) =>
+          `<img src="${esc(assetUrl(u))}" alt="Likeness ${i + 1}" />`
+        ).join('');
+        const actor = c.likeness_actor || c.actor_name || '';
+        const defaultQ = (actor || c.name || '').trim();
+        const open = castSearchOpenId === c.id;
+        const cached = castSearchByChar[c.id] || {};
+        const qVal = cached.query != null ? cached.query : defaultQ;
+        const results = cached.results || [];
+        const resultGrid = results.length
+          ? results.map((r) => `
+              <button type="button" class="cast-result" data-rid="${esc(r.id)}" title="${esc(r.title || 'Use photo')}">
+                <img src="${esc(r.thumb_url)}" alt="${esc(r.title || 'Result')}" loading="lazy" referrerpolicy="no-referrer" />
+                <span class="pick-label">Use</span>
+              </button>`).join('')
+          : (open ? '<p class="cast-search-hint">Search to see face stills. Click one to apply it as likeness.</p>' : '');
+        return `
+          <div class="card" id="cast-${esc(c.id)}" data-cid="${esc(c.id)}" data-cname="${esc(c.name || '')}">
+            <div class="card-head">
+              <div>
+                <h3>${esc(c.name || c.id)}</h3>
+                <p class="lead" style="margin:0.25rem 0 0">Scenes: ${c.scene_count || 0}${c.manual ? ' · manual' : ''}</p>
+              </div>
+              <button type="button" class="danger btn-del-char" title="Remove from cast">Delete</button>
+            </div>
+            <div class="thumbs">${thumbs || '<span class="lead">No photos yet</span>'}</div>
+            <div class="field">
+              <label>Actor name (optional)</label>
+              <input type="text" class="inp-actor" value="${esc(actor)}" placeholder="e.g. casting reference name" />
+            </div>
+            <div class="row">
+              <label class="file-btn">Upload photo
+                <input type="file" class="likeness-file" accept="image/*" hidden />
+              </label>
+              <button type="button" class="btn-find-images ${open ? 'primary' : ''}">${open ? 'Hide search' : 'Find images'}</button>
+              <button type="button" class="btn-save-actor">Save name</button>
+            </div>
+            <div class="cast-search ${open ? '' : 'hidden'}">
+              ${searchReady
+                ? `<p class="cast-search-hint">Google Images · prefer a clear face. Click a result to attach it.</p>`
+                : `<p class="cast-search-hint">Add <code>GOOGLE_CSE_API_KEY</code> and <code>GOOGLE_CSE_CX</code> to <code>.env</code> to enable Google image search.</p>`}
+              <div class="search-row">
+                <input type="text" class="inp-search-q" value="${esc(qVal)}" ${searchReady ? '' : 'disabled'} />
+                <button type="button" class="primary btn-run-search" ${searchReady ? '' : 'disabled'}>Search</button>
+              </div>
+              <div class="cast-results">${resultGrid}</div>
+            </div>
+            ${voiceBoxHtml(c)}
+          </div>`;
+      }).join('');
+      document.getElementById('step-cast').innerHTML = `
+        <h2>Cast photos</h2>
+        <p class="lead">${allChars.length} characters from the script (leads first). Filter or scroll to bit parts like Waiter / Guard. Add anyone the PDF missed.</p>
+        <div class="cast-toolbar">
+          <div class="field">
+            <label>Filter cast</label>
+            <input type="text" id="inpCastFilter" value="${esc(castFilter)}" placeholder="e.g. waiter, nurse, guard" />
+          </div>
+          <div class="field">
+            <label>Add character</label>
+            <input type="text" id="inpCastAdd" placeholder="NAME (e.g. NINA)" />
+          </div>
+          <button type="button" class="primary" id="btnCastAdd">Add</button>
+        </div>
+        <div class="cast-name-pills">${pills || '<span class="lead">No characters yet.</span>'}</div>
+        <div class="card-grid">${cards || '<div class="lead">No matches. Clear the filter or add a character.</div>'}</div>
+        <div class="row" style="margin-top:1rem">
+          <button type="button" id="btnBackScenes">← Scenes &amp; beats</button>
+          <button type="button" class="primary" id="btnNextLook">Next: Movie look →</button>
+        </div>
+      `;
+      document.getElementById('btnBackScenes').onclick = () => setStep('scenes');
+      document.getElementById('btnNextLook').onclick = () => setStep('look');
+      const filterEl = document.getElementById('inpCastFilter');
+      filterEl?.addEventListener('input', () => {
+        castFilter = filterEl.value || '';
+        renderCast();
+        const again = document.getElementById('inpCastFilter');
+        if (again) {
+          again.focus();
+          const len = again.value.length;
+          again.setSelectionRange(len, len);
+        }
+      });
+      document.getElementById('btnCastAdd')?.addEventListener('click', async () => {
+        const name = (document.getElementById('inpCastAdd')?.value || '').trim();
+        if (!name) { setStatus('Enter a character name to add.'); return; }
+        setStatus(`Adding ${name}…`);
+        try {
+          const out = await postJson(withPid('/api/prepro/character'), { name });
+          DATA.characters = out.characters || DATA.characters;
+          castFilter = name;
+          setStatus(`Added ${name}`);
+          renderCast();
+        } catch (err) { setStatus(String(err.message || err)); }
+      });
+      document.getElementById('inpCastAdd')?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          document.getElementById('btnCastAdd')?.click();
+        }
+      });
+      document.querySelectorAll('.cast-jump').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.jump;
+          castFilter = '';
+          renderCast();
+          const el = document.getElementById(`cast-${id}`);
+          el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+      });
+      document.querySelectorAll('#step-cast .card').forEach((card) => {
+        const cid = card.dataset.cid;
+        const cname = card.dataset.cname || '';
+        bindVoiceBox(card, cid, cname);
+        card.querySelector('.btn-del-char')?.addEventListener('click', async () => {
+          if (!confirm(`Remove ${cname || cid} from cast? Likeness files stay on disk; their voice clone and samples are deleted.`)) return;
+          setStatus(`Removing ${cname || cid}…`);
+          try {
+            const out = await fetchJson(
+              withPid('/api/prepro/character') + `&character_id=${encodeURIComponent(cid)}`,
+              { method: 'DELETE' }
+            );
+            DATA.characters = out.characters || [];
+            if (castSearchOpenId === cid) castSearchOpenId = '';
+            delete castSearchByChar[cid];
+            setStatus(`Removed ${cname || cid}`);
+            renderCast();
+          } catch (err) { setStatus(String(err.message || err)); }
+        });
+        card.querySelector('.likeness-file')?.addEventListener('change', async (e) => {
+          const file = e.target.files?.[0];
+          if (!file || !projectId()) return;
+          const fd = new FormData();
+          fd.append('file', file);
+          setStatus(`Uploading photo for ${cname || cid}…`);
+          try {
+            const url = withPid('/api/prepro/character/likeness') + `&character_id=${encodeURIComponent(cid)}`;
+            const res = await fetch(url, { method: 'POST', body: fd });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.detail || 'Upload failed');
+            DATA = await fetchJson(withPid('/api/prepro'));
+            assetBust = Date.now();
+            setStatus('Photo saved');
+            renderCast();
+          } catch (err) { setStatus(String(err.message || err)); }
+        });
+        card.querySelector('.btn-save-actor')?.addEventListener('click', async () => {
+          const actor = card.querySelector('.inp-actor')?.value || '';
+          try {
+            await fetchJson(withPid('/api/prepro/character') + `&character_id=${encodeURIComponent(cid)}`, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ likeness_actor: actor, actor_name: actor }),
+            });
+            const prev = castSearchByChar[cid] || {};
+            if (!prev.query) castSearchByChar[cid] = { ...prev, query: actor || cname };
+            setStatus('Actor name saved');
+          } catch (err) { setStatus(String(err.message || err)); }
+        });
+        card.querySelector('.btn-find-images')?.addEventListener('click', () => {
+          castSearchOpenId = castSearchOpenId === cid ? '' : cid;
+          if (castSearchOpenId && !castSearchByChar[cid]) {
+            const actor = card.querySelector('.inp-actor')?.value || '';
+            castSearchByChar[cid] = { query: (actor || cname).trim(), results: [], sessionId: null };
+          }
+          renderCast();
+        });
+        card.querySelector('.btn-run-search')?.addEventListener('click', async () => {
+          const sq = (card.querySelector('.inp-search-q')?.value || '').trim();
+          if (sq.length < 2) { setStatus('Enter a name to search.'); return; }
+          const btn = card.querySelector('.btn-run-search');
+          if (btn) { btn.disabled = true; btn.innerHTML = 'Search<span class="spinner"></span>'; }
+          setStatus(`Searching Google Images for “${sq}”…`);
+          try {
+            const out = await postJson(withPid('/api/prepro/character/likeness/search'), { query: sq, num: 10 });
+            castSearchByChar[cid] = {
+              query: sq,
+              sessionId: out.session_id,
+              results: out.results || [],
+            };
+            setStatus(out.count ? `${out.count} images — click one to apply` : 'No images found — try another name');
+            renderCast();
+          } catch (err) {
+            setStatus(String(err.message || err));
+            if (btn) { btn.disabled = false; btn.textContent = 'Search'; }
+          }
+        });
+        card.querySelector('.inp-search-q')?.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            card.querySelector('.btn-run-search')?.click();
+          }
+        });
+        card.querySelectorAll('.cast-result').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            const rid = btn.dataset.rid;
+            const sess = (castSearchByChar[cid] || {}).sessionId;
+            if (!rid || !sess) { setStatus('Search again, then pick a photo.'); return; }
+            btn.disabled = true;
+            btn.classList.add('applying');
+            const lab = btn.querySelector('.pick-label');
+            if (lab) lab.textContent = '…';
+            setStatus(`Saving likeness for ${cname || cid}…`);
+            try {
+              await postJson(
+                withPid('/api/prepro/character/likeness/from-search') + `&character_id=${encodeURIComponent(cid)}`,
+                { session_id: sess, result_id: rid }
+              );
+              DATA = await fetchJson(withPid('/api/prepro'));
+              assetBust = Date.now();
+              setStatus('Likeness applied from search');
+              renderCast();
+            } catch (err) {
+              setStatus(String(err.message || err));
+              btn.disabled = false;
+              btn.classList.remove('applying');
+              if (lab) lab.textContent = 'Use';
+            }
+          });
+        });
+      });
+    }
+
+    function lookFrameUrl(i) {
+      return withPid(`/api/prepro/look/session/${lookSessionId}/frame/${i}`) + `&t=${Date.now()}`;
+    }
+
+    function refreshLookPickHint() {
+      const el = document.getElementById('pickHint');
+      if (!el) return;
+      el.textContent =
+        `You have ${lookTotalFrames} thumbnail${lookTotalFrames === 1 ? '' : 's'}. ` +
+        `Extra batches use new timestamps (no duplicates). Choose exactly ${LOOK_PICK_TARGET} in click order — click again to remove one.`;
+    }
+
+    function syncLookSaveDisabled() {
+      const btn = document.getElementById('btnLookApply');
+      if (!btn) return;
+      btn.disabled = lookSelectionOrder.length !== LOOK_PICK_TARGET || btn.dataset.loading === '1';
+    }
+
+    function renderLookFrames() {
+      const host = document.getElementById('lookFrames');
+      if (!host || !lookSessionId) return;
+      host.innerHTML = '';
+      for (let i = 0; i < lookTotalFrames; i++) {
+        const wrap = document.createElement('button');
+        wrap.type = 'button';
+        wrap.className = 'frame';
+        wrap.dataset.index = String(i);
+        const pos = lookSelectionOrder.indexOf(i);
+        if (pos >= 0) {
+          wrap.classList.add('selected');
+          const b = document.createElement('span');
+          b.className = 'badge';
+          b.textContent = String(pos + 1);
+          wrap.appendChild(b);
+        }
+        const img = document.createElement('img');
+        img.src = lookFrameUrl(i);
+        img.alt = `Frame ${i}`;
+        wrap.appendChild(img);
+        const lab = document.createElement('span');
+        lab.className = 'idx';
+        lab.textContent = `#${i}`;
+        wrap.appendChild(lab);
+        wrap.addEventListener('click', () => {
+          const j = lookSelectionOrder.indexOf(i);
+          if (j >= 0) lookSelectionOrder.splice(j, 1);
+          else {
+            if (lookSelectionOrder.length >= LOOK_PICK_TARGET) return;
+            lookSelectionOrder.push(i);
+          }
+          renderLookFrames();
+        });
+        host.appendChild(wrap);
+      }
+      syncLookSaveDisabled();
+    }
+
+    function currentLookTarget() {
+      if (lookScope === 'scene' && lookSequenceId) {
+        return (DATA.sequences || []).find((s) => s.id === lookSequenceId) || null;
+      }
+      return DATA.aesthetic || {};
+    }
+
+    function renderLook() {
+      const moods = DATA.look_moods || [
+        { id: 'cinematic', label: 'Cinematic drama' },
+        { id: 'noir', label: 'Noir' },
+        { id: 'warm_nostalgia', label: 'Warm nostalgia' },
+        { id: 'daylight_realism', label: 'Daylight realism' },
+      ];
+      const sequences = DATA.sequences || [];
+      if (lookScope === 'scene' && !lookSequenceId && sequences[0]) {
+        lookSequenceId = sequences[0].id;
+      }
+      const target = currentLookTarget() || {};
+      selectedMood = target.look_mood || DATA.aesthetic?.look_mood || selectedMood;
+      const refs = (target.look_ref_urls || (target.look_ref_paths || []).map((p) =>
+        `/api/prepro/asset?project_id=${encodeURIComponent(projectId())}&path=${encodeURIComponent(p)}`
+      )).map((u) => `<img src="${esc(assetUrl(u))}" alt="Look ref" />`).join('');
+      const summary = target.look_detail_summary || '';
+      const clauses = target.look_detail_clauses || [];
+      const status = target.look_detail_status || '';
+      const pickHidden = lookSessionId ? '' : 'hidden';
+      const seqOpts = sequences.map((s) =>
+        `<option value="${esc(s.id)}" ${s.id === lookSequenceId ? 'selected' : ''}>${esc(s.scene_heading || s.id)}</option>`
+      ).join('');
+      const sceneLookSummary = sequences.filter((s) => (s.look_detail_clauses || []).length || (s.look_ref_paths || []).length)
+        .map((s) => `<li><strong>${esc(s.scene_heading || s.id)}</strong> — ${(s.look_detail_clauses || []).length || (s.look_ref_paths || []).length} refs</li>`)
+        .join('');
+      const directLookImages = !!(DATA.aesthetic?.look_refs_as_images);
+      const appliedClauseCount = (DATA.aesthetic?.look_detail_clauses || []).length
+        + sequences.reduce((n, s) => n + (s.look_detail_clauses || []).length, 0);
+
+      document.getElementById('step-look').innerHTML = `
+        <h2>Movie look</h2>
+        <p class="lead">Set a film-wide grade for the whole script, then refine per scene when a sequence needs its own atmosphere. Scene look stacks on the film look in every beat prompt.</p>
+        <div class="field">
+          <label>Apply references to</label>
+          <div class="chips" id="lookScopeChips">
+            <button type="button" class="chip ${lookScope === 'global' ? 'active' : ''}" data-scope="global">Whole script</button>
+            <button type="button" class="chip ${lookScope === 'scene' ? 'active' : ''}" data-scope="scene">One scene</button>
+          </div>
+        </div>
+        <div class="field ${lookScope === 'scene' ? '' : 'hidden'}" id="lookSceneField">
+          <label>Scene</label>
+          <select id="lookSequence">${seqOpts || '<option value="">No scenes yet</option>'}</select>
+        </div>
+        <div class="field">
+          <label>Mood</label>
+          <div class="chips" id="moodChips">
+            ${moods.map((m) =>
+              `<button type="button" class="chip ${m.id === selectedMood ? 'active' : ''}" data-mood="${esc(m.id)}">${esc(m.label)}</button>`
+            ).join('')}
+          </div>
+        </div>
+        <div class="field">
+          <label>Movie / look name</label>
+          <input type="text" id="movieName" list="movieNameOptions" value="${esc(target.look_movie_name || DATA.aesthetic?.look_movie_name || DATA.selected_style_template_id || '')}" placeholder="Type any film, or pick a saved style" />
+          <datalist id="movieNameOptions">${(DATA.style_templates || []).map((t) =>
+            `<option value="${esc(t.movie_name || t.name || t.id)}">${esc([t.era, t.palette].filter(Boolean).join(' · '))}</option>`).join('')}</datalist>
+        </div>
+        <div class="field">
+          <label>YouTube link</label>
+          <input type="url" id="youtubeUrl" value="${esc(target.look_youtube_url || DATA.aesthetic?.look_youtube_url || '')}" placeholder="https://www.youtube.com/watch?v=…" />
+        </div>
+        <div class="field">
+          <label>Frame spacing</label>
+          <select id="lookInterval">
+            <option value="">Spread 10 frames across the whole video (recommended)</option>
+            ${[[1, 'Every second'], [2, 'Every 2 seconds'], [5, 'Every 5 seconds'], [10, 'Every 10 seconds'], [30, 'Every 30 seconds'], [60, 'Every minute']]
+              .map(([s, label]) => `<option value="${s}">${label}</option>`).join('')}
+          </select>
+        </div>
+        <div class="row">
+          <button type="button" class="primary" id="btnLookExtract">
+            <span class="btn-label">Extract 10 frames</span>
+          </button>
+          <label class="file-btn">Upload stills
+            <input type="file" id="lookUpload" accept="image/*" hidden />
+          </label>
+          <button type="button" id="btnConfirmLook">Save mood</button>
+        </div>
+        <div id="pickCard" class="${pickHidden}">
+          <p class="lead" id="pickHint" style="margin:0.75rem 0"></p>
+          <div class="row" style="margin:0">
+            <button type="button" id="btnLookMore">
+              <span class="btn-label">Generate 10 more</span>
+            </button>
+            <button type="button" id="btnLookClear">Clear selection</button>
+            <button type="button" class="primary" id="btnLookApply" disabled>
+              <span class="btn-label">Use as look refs</span>
+            </button>
+          </div>
+          <div id="lookFrames" class="frames" style="margin-top:1rem"></div>
+        </div>
+        <h3 style="margin:1.25rem 0 0.5rem;font-size:1rem">${lookScope === 'scene' ? 'This scene' : 'Film-wide'} look references</h3>
+        <div class="look-thumbs">${refs || '<span class="lead">No look references yet for this scope</span>'}</div>
+        ${(() => {
+          if (!summary && !clauses.length) {
+            return status === 'unavailable'
+              ? '<p class="lead">Look stills saved — set OPENAI_API_KEY to extract lighting/grade text for prompts.</p>'
+              : '';
+          }
+          return `
+            <h3 style="margin:1.25rem 0 0.5rem;font-size:1rem">Extracted look (used in prompts)</h3>
+            ${summary ? `<p class="lead">${esc(summary)}</p>` : ''}
+            <ul style="margin:0;padding-left:1.2rem;color:var(--muted);font-size:0.9rem">
+              ${clauses.map((c) => `<li>${esc(c)}</li>`).join('')}
+            </ul>
+          `;
+        })()}
+        ${sceneLookSummary ? `
+          <h3 style="margin:1.25rem 0 0.5rem;font-size:1rem">Scenes with their own look</h3>
+          <ul style="margin:0;padding-left:1.2rem;color:var(--muted);font-size:0.9rem">${sceneLookSummary}</ul>
+        ` : ''}
+        <div class="generation-live" aria-live="polite">
+          <div class="generation-live-head"><strong>Applied to generation</strong></div>
+          <p class="lead" style="margin:0.35rem 0 0">Style template: <strong>${esc(DATA.selected_style_template_id || '96')}</strong></p>
+          <p class="lead" style="margin:0.25rem 0 0">Extracted prompt clauses: <strong>${appliedClauseCount}</strong> · Scene overrides: <strong>${sequences.filter((s) => s.look_feel || (s.look_detail_clauses || []).length).length}</strong></p>
+          <p class="lead" style="margin:0.25rem 0 0">Look stills sent directly to the image model: <strong>${directLookImages ? 'Yes' : 'No — extracted text is used'}</strong></p>
+        </div>
+        <div class="row" style="margin-top:1rem">
+          <button type="button" id="btnBackCast">← Cast</button>
+          <button type="button" class="primary" id="btnNextWardrobe">Next: Wardrobe →</button>
+        </div>
+      `;
+      document.getElementById('lookScopeChips').querySelectorAll('.chip').forEach((chip) => {
+        chip.addEventListener('click', () => {
+          lookScope = chip.dataset.scope;
+          renderLook();
+        });
+      });
+      document.getElementById('lookSequence')?.addEventListener('change', (e) => {
+        lookSequenceId = e.target.value;
+        renderLook();
+      });
+      document.getElementById('moodChips').querySelectorAll('.chip').forEach((chip) => {
+        chip.addEventListener('click', () => {
+          selectedMood = chip.dataset.mood;
+          document.querySelectorAll('#moodChips .chip').forEach((c) =>
+            c.classList.toggle('active', c.dataset.mood === selectedMood)
+          );
+        });
+      });
+
+      const setBtnBusy = (btn, busy, idleLabel) => {
+        const label = btn.querySelector('.btn-label');
+        if (busy) {
+          btn.dataset.loading = '1';
+          btn.disabled = true;
+          if (label) label.textContent = idleLabel === 'Extract 10 frames' ? 'Extracting…'
+            : idleLabel === 'Generate 10 more' ? 'Generating…'
+            : 'Saving…';
+        } else {
+          delete btn.dataset.loading;
+          btn.disabled = false;
+          if (label) label.textContent = idleLabel;
+        }
+      };
+
+      const activeSequenceId = () =>
+        lookScope === 'scene' ? (document.getElementById('lookSequence')?.value || lookSequenceId || null) : null;
+
+      document.getElementById('btnLookExtract').onclick = async () => {
+        if (!projectId()) { setStatus('Upload a script first.'); return; }
+        if (lookScope === 'scene' && !activeSequenceId()) {
+          setStatus('Pick a scene for scene-level look.');
+          return;
+        }
+        const url = document.getElementById('youtubeUrl').value.trim();
+        if (!url) { setStatus('Paste a YouTube link first.'); return; }
+        const intervalRaw = document.getElementById('lookInterval').value;
+        const interval_seconds = intervalRaw === '' ? null : parseFloat(intervalRaw);
+        const btn = document.getElementById('btnLookExtract');
+        setBtnBusy(btn, true, 'Extract 10 frames');
+        setStatus('Extracting frames (may take a minute)…');
+        try {
+          const out = await postJson(withPid('/api/prepro/look/extract'), {
+            url,
+            movie_name: document.getElementById('movieName').value.trim(),
+            mood: selectedMood,
+            interval_seconds,
+          });
+          lookSessionId = out.session_id;
+          lookTotalFrames = out.frame_count || 10;
+          lookSelectionOrder = [];
+          document.getElementById('pickCard').classList.remove('hidden');
+          refreshLookPickHint();
+          renderLookFrames();
+          const dur = out.duration_seconds != null ? `Duration ~${Number(out.duration_seconds).toFixed(1)}s. ` : '';
+          setStatus(`${dur}${lookTotalFrames} frames ready — pick ${LOOK_PICK_TARGET} below.`);
+        } catch (err) { setStatus(String(err.message || err)); }
+        finally { setBtnBusy(btn, false, 'Extract 10 frames'); }
+      };
+
+      document.getElementById('btnLookMore').onclick = async () => {
+        if (!lookSessionId) return;
+        const pick = document.getElementById('pickCard');
+        const btn = document.getElementById('btnLookMore');
+        pick.classList.add('pick-busy');
+        setBtnBusy(btn, true, 'Generate 10 more');
+        setStatus('Generating 10 more frames at new timestamps…');
+        try {
+          const out = await postJson(withPid('/api/prepro/look/extract-more'), {
+            session_id: lookSessionId,
+          });
+          lookTotalFrames = out.frame_count;
+          refreshLookPickHint();
+          renderLookFrames();
+          setStatus(`Now ${lookTotalFrames} thumbnails. Pick ${LOOK_PICK_TARGET} total (selection kept).`);
+        } catch (err) { setStatus(String(err.message || err)); }
+        finally {
+          pick.classList.remove('pick-busy');
+          setBtnBusy(btn, false, 'Generate 10 more');
+          syncLookSaveDisabled();
+        }
+      };
+
+      document.getElementById('btnLookClear').onclick = () => {
+        lookSelectionOrder = [];
+        renderLookFrames();
+      };
+
+      document.getElementById('btnLookApply').onclick = async () => {
+        if (!lookSessionId || lookSelectionOrder.length !== LOOK_PICK_TARGET) return;
+        if (lookScope === 'scene' && !activeSequenceId()) {
+          setStatus('Pick a scene for scene-level look.');
+          return;
+        }
+        const pick = document.getElementById('pickCard');
+        const btn = document.getElementById('btnLookApply');
+        pick.classList.add('pick-busy');
+        setBtnBusy(btn, true, 'Use as look refs');
+        setStatus(lookScope === 'scene' ? 'Saving scene look references…' : 'Saving film-wide look references…');
+        try {
+          const out = await postJson(withPid('/api/prepro/look/apply-selection'), {
+            session_id: lookSessionId,
+            ordered_frame_indices: lookSelectionOrder,
+            movie_name: document.getElementById('movieName').value.trim(),
+            mood: selectedMood,
+            sequence_id: activeSequenceId(),
+          });
+          DATA = out.payload || DATA;
+          assetBust = Date.now();
+          setStatus(`Saved ${(out.applied?.paths || []).length} ${out.look_details?.scope || 'look'} references`);
+          renderLook();
+        } catch (err) {
+          setStatus(String(err.message || err));
+          pick.classList.remove('pick-busy');
+          setBtnBusy(btn, false, 'Use as look refs');
+          syncLookSaveDisabled();
+        }
+      };
+
+      document.getElementById('lookUpload').onchange = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file || !projectId()) return;
+        if (lookScope === 'scene' && !activeSequenceId()) {
+          setStatus('Pick a scene for scene-level look.');
+          return;
+        }
+        const fd = new FormData();
+        fd.append('file', file);
+        setStatus('Uploading look still…');
+        try {
+          let url = withPid('/api/prepro/look/upload');
+          const sid = activeSequenceId();
+          if (sid) url += `&sequence_id=${encodeURIComponent(sid)}`;
+          const res = await fetch(url, { method: 'POST', body: fd });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.detail || 'Upload failed');
+          DATA = data.payload || DATA;
+          assetBust = Date.now();
+          setStatus('Look still saved');
+          renderLook();
+        } catch (err) { setStatus(String(err.message || err)); }
+      };
+      document.getElementById('btnConfirmLook').onclick = async () => {
+        try {
+          DATA = await postJson(withPid('/api/prepro/look/confirm'), {
+            mood: selectedMood,
+            movie_name: document.getElementById('movieName').value.trim() || null,
+            youtube_url: document.getElementById('youtubeUrl').value.trim() || null,
+            sequence_id: activeSequenceId(),
+          });
+          setStatus(lookScope === 'scene' ? 'Scene mood saved' : 'Film look mood saved · prompts updated');
+        } catch (err) { setStatus(String(err.message || err)); }
+      };
+      document.getElementById('btnBackCast').onclick = () => setStep('cast');
+      document.getElementById('btnNextWardrobe').onclick = () => setStep('wardrobe');
+
+      if (lookSessionId) {
+        refreshLookPickHint();
+        renderLookFrames();
+      }
+    }
+
+    function wardrobeEvent(message, kind = 'ok') {
+      wardrobeEvents.push({ message, kind, stamp: new Date().toLocaleTimeString() });
+      if (wardrobeEvents.length > 40) wardrobeEvents = wardrobeEvents.slice(-40);
+    }
+
+    async function runWardrobePlanning() {
+      if (wardrobeRunning || !projectId()) return;
+      wardrobeRunning = true;
+      setStatus('Analyzing screenplay wardrobe…');
+      wardrobeEvent('Wardrobe analysis started', 'working');
+      renderWardrobe();
+      try {
+        const analysis = await postJson(withPid('/api/prepro/wardrobe/analyze'), { use_llm: true });
+        DATA.wardrobe = analysis.wardrobe || DATA.wardrobe;
+        DATA.sequences = analysis.sequences || DATA.sequences;
+        wardrobeAudit = analysis.audit || wardrobeAudit;
+        wardrobeEvent(`Wardrobe plan ready · ${(DATA.wardrobe?.items || []).length} reusable looks`);
+        setStatus('Wardrobe plan ready · images remain on-demand');
+      } catch (err) {
+        wardrobeEvent(`Wardrobe analysis failed: ${String(err.message || err)}`, 'error');
+        setStatus(String(err.message || err));
+      } finally {
+        wardrobeRunning = false;
+        renderWardrobe();
+      }
+    }
+
+    function renderWardrobe() {
+      const wardrobe = DATA.wardrobe || { analysis: { status: 'pending' }, items: [], tryons: [] };
+      const items = wardrobe.items || [];
+      const chars = DATA.characters || [];
+      const itemById = Object.fromEntries(items.map((item) => [item.id, item]));
+      const imageFor = (item) => item?.image_url || (item?.image_path
+        ? withPid('/api/prepro/asset') + `&path=${encodeURIComponent(item.image_path)}` : '');
+      const tryonUrl = (path) => path ? withPid('/api/prepro/asset') + `&path=${encodeURIComponent(path)}` : '';
+      const gallery = items.map((item) => `
+        <article class="wardrobe-item" data-wardrobe-id="${esc(item.id)}">
+          ${imageFor(item)
+            ? `<img src="${esc(assetUrl(imageFor(item)))}" alt="${esc(item.name || 'Costume')}" />`
+            : `<div class="wardrobe-placeholder">Costume image pending</div>`}
+          <h3>${esc(item.name || item.id)}</h3>
+          <p>${esc(item.garment_description || '')}</p>
+          ${item.accessories ? `<p><strong>Accessories:</strong> ${esc(item.accessories)}</p>` : ''}
+          <p class="wardrobe-status">${esc(item.source || 'screenplay')} · ${esc(item.image_status || 'pending')}</p>
+          <div class="row" style="margin-top:0.5rem">
+            <button type="button" class="btn-generate-wardrobe-item" ${wardrobeRunning ? 'disabled' : ''}>${item.image_path ? 'Regenerate image' : item.image_status === 'error' ? 'Retry image' : 'Generate image'}</button>
+            <label class="file-btn">Upload replacement<input class="inp-wardrobe-upload" type="file" accept="image/*" ${wardrobeRunning ? 'disabled' : ''} hidden /></label>
+          </div>
+        </article>`).join('');
+      const scenes = (DATA.sequences || []).map((seq, index) => {
+        const rows = (seq.character_ids || []).map((cid) => {
+          const character = chars.find((c) => c.id === cid) || { id: cid, name: cid };
+          const assignment = (seq.wardrobe_assignments || {})[cid] || {};
+          const selectedItem = itemById[assignment.wardrobe_id];
+          const portrait = (character.likeness_urls || [])[0] || '';
+          const options = items.map((item) => `<option value="${esc(item.id)}" ${item.id === assignment.wardrobe_id ? 'selected' : ''}>${esc(item.name || item.id)}</option>`).join('');
+          return `
+            <div class="wardrobe-character" data-cid="${esc(cid)}">
+              <div>
+                ${portrait ? `<img class="wardrobe-portrait" src="${esc(assetUrl(portrait))}" alt="${esc(character.name)} likeness" />` : `<div class="wardrobe-placeholder">Add likeness in Step 3</div>`}
+                <strong>${esc(character.name || cid)}</strong>
+              </div>
+              <div class="wardrobe-controls">
+                <label>Global wardrobe</label>
+                <select class="inp-wardrobe-choice"><option value="">Choose costume…</option>${options}</select>
+                <input class="inp-layer-variation" value="${esc(assignment.layer_variation || '')}" placeholder="Optional scene layer variation" />
+                <button type="button" class="btn-assign-wardrobe" ${wardrobeRunning ? 'disabled' : ''}>Choose from wardrobe</button>
+                <span class="wardrobe-status">Continuity: ${esc(assignment.continuity_group_id || seq.wardrobe_continuity_id || seq.id)}</span>
+              </div>
+              <div>
+                ${imageFor(selectedItem) ? `<img class="wardrobe-costume" src="${esc(assetUrl(imageFor(selectedItem)))}" alt="Selected costume" />` : `<div class="wardrobe-placeholder">No costume image</div>`}
+                <strong>${esc(selectedItem?.name || 'No costume selected')}</strong>
+              </div>
+              <div class="wardrobe-controls">
+                ${assignment.tryon_path ? `<img class="wardrobe-tryon" src="${esc(assetUrl(tryonUrl(assignment.tryon_path)))}" alt="${esc(character.name)} virtual try-on" />` : `<div class="wardrobe-placeholder">Virtual try-on pending</div>`}
+                <button type="button" class="primary btn-generate-tryon" ${wardrobeRunning || !portrait || !selectedItem?.image_path ? 'disabled' : ''}>${assignment.tryon_path ? 'Replace try-on' : assignment.tryon_status === 'error' ? 'Retry try-on' : 'Generate try-on'}</button>
+                <span class="wardrobe-status">${esc(assignment.tryon_status || 'pending')}</span>
+              </div>
+            </div>`;
+        }).join('') || '<p class="lead">No cast assigned to this scene.</p>';
+        return `<section class="wardrobe-scene" data-seq="${esc(seq.id)}"><h3>Scene ${index + 1} · ${esc(seq.scene_heading || seq.id)}</h3>${rows}</section>`;
+      }).join('');
+      const audit = wardrobeAudit;
+      document.getElementById('step-wardrobe').innerHTML = `
+        <h2>Wardrobe</h2>
+        <p class="lead">Reusable costumes derived from the screenplay. Nothing runs automatically: analyze the screenplay, generate selected costume images, and create selected virtual try-ons only when you choose.</p>
+        <div class="generation-live" aria-live="polite">
+          <div class="generation-live-head"><strong>${wardrobeRunning ? 'Wardrobe generation in progress' : 'Wardrobe status'}</strong><span>${esc(wardrobe.analysis?.status || 'pending')}</span></div>
+          <ol class="generation-log">${wardrobeEvents.map((event) => `<li class="${esc(event.kind)}">${esc(event.stamp)} · ${esc(event.message)}</li>`).join('')}</ol>
+        </div>
+        ${audit ? `<div class="generation-live">${auditPanelHtml(audit)}</div>` : ''}
+        <div class="row"><button type="button" id="btnAnalyzeWardrobe" ${wardrobeRunning ? 'disabled' : ''}>${(wardrobe.analysis?.status || 'pending') === 'pending' ? 'Analyze screenplay wardrobe' : 'Re-analyze screenplay wardrobe'}</button></div>
+        <h3 style="margin-top:1.2rem">Global wardrobe</h3>
+        <div class="wardrobe-gallery">${gallery || '<div class="wardrobe-placeholder">Wardrobe analysis has not run yet.</div>'}</div>
+        <h3>Scene assignments and virtual try-ons</h3>
+        <div class="wardrobe-scenes">${scenes}</div>
+        <div class="row" style="margin-top:1rem"><button type="button" id="btnBackWardrobeLook">← Movie look</button><button type="button" class="primary" id="btnNextGenerate">Next: Generate →</button></div>`;
+
+      document.getElementById('btnBackWardrobeLook').onclick = () => setStep('look');
+      document.getElementById('btnNextGenerate').onclick = () => setStep('generate');
+      document.getElementById('btnAnalyzeWardrobe').onclick = () => runWardrobePlanning();
+      document.querySelectorAll('#step-wardrobe .wardrobe-item').forEach((card) => {
+        const wid = card.dataset.wardrobeId;
+        card.querySelector('.btn-generate-wardrobe-item')?.addEventListener('click', async () => {
+          if (wardrobeRunning) return;
+          wardrobeRunning = true;
+          setStatus('Generating wardrobe image…');
+          wardrobeEvent(`Generating selected costume · ${wid}`, 'working');
+          renderWardrobe();
+          try {
+            const existingItem = (DATA.wardrobe?.items || []).find((item) => item.id === wid);
+            const out = await postJson(withPid('/api/prepro/wardrobe/item/generate'), { wardrobe_id: wid, provider: DATA.selected_image_model || 'openai', force: !!existingItem?.image_path });
+            DATA.wardrobe = out.wardrobe || DATA.wardrobe; wardrobeAudit = out.audit || wardrobeAudit; assetBust = Date.now();
+            wardrobeEvent(`Selected costume image ready · ${wid}`);
+            setStatus('Wardrobe image ready');
+          } catch (err) {
+            wardrobeEvent(`Costume image failed · ${wid}: ${String(err.message || err)}`, 'error');
+            setStatus(String(err.message || err));
+          } finally { wardrobeRunning = false; renderWardrobe(); }
+        });
+        card.querySelector('.inp-wardrobe-upload')?.addEventListener('change', async (event) => {
+          const file = event.target.files?.[0]; if (!file) return;
+          const form = new FormData(); form.append('file', file);
+          try {
+            const res = await fetch(withPid('/api/prepro/wardrobe/item/upload') + `&wardrobe_id=${encodeURIComponent(wid)}`, { method: 'POST', body: form });
+            const out = await res.json(); if (!res.ok) throw new Error(out.detail || 'Upload failed');
+            DATA.wardrobe = out.wardrobe || DATA.wardrobe; assetBust = Date.now(); renderWardrobe();
+          } catch (err) { setStatus(String(err.message || err)); }
+        });
+      });
+      document.querySelectorAll('#step-wardrobe .wardrobe-scene').forEach((scene) => {
+        const seqId = scene.dataset.seq;
+        scene.querySelectorAll('.wardrobe-character').forEach((row) => {
+          const cid = row.dataset.cid;
+          row.querySelector('.btn-assign-wardrobe')?.addEventListener('click', async () => {
+            const wid = row.querySelector('.inp-wardrobe-choice')?.value || '';
+            if (!wid) { setStatus('Choose a global wardrobe item first.'); return; }
+            try {
+              DATA = await postJson(withPid('/api/prepro/wardrobe/assignment'), { sequence_id: seqId, character_id: cid, wardrobe_id: wid, layer_variation: row.querySelector('.inp-layer-variation')?.value || '' }, 'PUT');
+              setStatus('Wardrobe assigned · scene prompts updated'); renderWardrobe();
+            } catch (err) { setStatus(String(err.message || err)); }
+          });
+          row.querySelector('.btn-generate-tryon')?.addEventListener('click', async () => {
+            if (wardrobeRunning) return;
+            wardrobeRunning = true;
+            setStatus('Generating virtual try-on…');
+            wardrobeEvent(`Generating selected try-on · ${cid}`, 'working');
+            renderWardrobe();
+            try {
+              const assignment = (DATA.sequences || []).find((seq) => seq.id === seqId)?.wardrobe_assignments?.[cid];
+              const out = await postJson(withPid('/api/prepro/wardrobe/try-on'), { sequence_id: seqId, character_id: cid, provider: DATA.selected_image_model || 'openai', force: !!assignment?.tryon_path });
+              DATA.wardrobe = out.wardrobe || DATA.wardrobe; DATA.sequences = out.sequences || DATA.sequences; wardrobeAudit = out.audit || wardrobeAudit; assetBust = Date.now(); setStatus('Virtual try-on ready');
+              wardrobeEvent(`Selected try-on ready · ${cid}`);
+            } catch (err) {
+              wardrobeEvent(`Try-on failed · ${cid}: ${String(err.message || err)}`, 'error');
+              setStatus(String(err.message || err));
+            } finally { wardrobeRunning = false; renderWardrobe(); }
+          });
+        });
+      });
+    }
+
+    function renderGenerate() {
+      const have = stillCount();
+      const total = totalShots();
+      const audit = generationAudit || DATA.cost_audit || null;
+      const callPlan = DATA.generation_call_plan || {};
+      const normalCalls = callPlan.model_calls_without_repair || { min: 2, max: 3 };
+      const maximumCalls = callPlan.maximum_model_calls || { min: 4, max: 5 };
+      if (audit?.run?.run_id && !generationAuditRunId) generationAuditRunId = audit.run.run_id;
+      const pct = total ? Math.round((have / total) * 100) : 0;
+      const seqOpts = (DATA.sequences || []).map((s) =>
+        `<option value="${esc(s.id)}" ${s.id === selectedSequence ? 'selected' : ''}>${esc(s.scene_heading || s.id)}</option>`
+      ).join('');
+      document.getElementById('step-generate').innerHTML = `
+        <h2>Generate</h2>
+        <p class="lead">Select one scene and generate its missing stills in beat order. <strong>Auto</strong> uses OpenAI first (supports cast likeness and wardrobe references); if OpenAI is not configured or out of credits, it falls back to Grok (xAI), then free Pollinations (no key needed, text-only).</p>
+        <div class="generation-live" aria-label="Generation call budget">
+          <div class="generation-live-head"><span>Model-call budget per beat</span><span>${normalCalls.min}–${normalCalls.max} normally</span></div>
+          <p class="lead">One image call and one visual-verification call, plus one semantic-planning call when no cached plan exists. A targeted repair adds one image-edit call and one more verification: up to <strong>${maximumCalls.min}–${maximumCalls.max} model calls</strong>. Failed provider fallbacks are additional calls and appear in the cost audit.</p>
+        </div>
+        ${DATA.story_review ? `<div class="generation-live" aria-label="Story plan review">${storyReviewHtml(DATA.story_review)}</div>` : ''}
+        <div class="progress"><span style="width:${pct}%"></span></div>
+        <p class="lead">${have} / ${total} stills ready</p>
+        <div class="generation-live" id="generationLive" ${generationEvents.length ? '' : 'hidden'} aria-live="polite">
+          <div class="generation-live-head">
+            <span id="generationLiveLabel">${esc(generationProgress.message)}</span>
+            <span id="generationLiveCount">${generationProgress.done} / ${generationProgress.total}</span>
+          </div>
+          <div class="progress"><span id="generationLiveBar" style="width:${generationProgress.total ? Math.round((generationProgress.done / generationProgress.total) * 100) : 0}%"></span></div>
+          <ol class="generation-log" id="generationLog">
+            ${generationEvents.map((event) => `<li class="${esc(event.kind)}">${esc(event.stamp)} · ${esc(event.message)}</li>`).join('')}
+          </ol>
+        </div>
+        <div class="generation-live" id="costAuditPanel" ${audit ? '' : 'hidden'} aria-live="polite">
+          ${auditPanelHtml(audit)}
+        </div>
+        <div class="field">
+          <label>Scene</label>
+          <select id="genSequence">
+            <option value="">Choose a scene…</option>
+            ${seqOpts}
+          </select>
+        </div>
+        <details class="advanced">
+          <summary>Advanced</summary>
+          <div class="field">
+            <label>Image provider</label>
+            <select id="genProvider">
+              ${(DATA.image_models || []).map((m) => {
+                const selected = (DATA.selected_image_model || 'auto') === m.id ? 'selected' : '';
+                return `<option value="${esc(m.id)}" ${selected}>${esc(m.label)}</option>`;
+              }).join('')}
+            </select>
+          </div>
+        </details>
+        <div class="row">
+          <button type="button" id="btnGenScene">Generate missing stills from this scene</button>
+          <button type="button" id="btnBackWardrobe">← Wardrobe</button>
+          <button type="button" class="primary" id="btnNextReview">Next: Review →</button>
+        </div>
+      `;
+      document.getElementById('btnGenScene').onclick = () => {
+        selectedSequence = document.getElementById('genSequence').value;
+        if (!selectedSequence) { setStatus('Pick a scene first.'); return; }
+        runLiveGeneration(selectedSequence);
+      };
+      document.getElementById('btnBackWardrobe').onclick = () => setStep('wardrobe');
+      document.getElementById('btnNextReview').onclick = () => setStep('review');
+    }
+
+    function paintSlideshow() {
+      const overlay = document.getElementById('slideshowOverlay');
+      if (!slideshow || !overlay) return;
+      const slide = slideshow.slides[slideshow.index];
+      document.getElementById('slideshowTitle').textContent = slideshow.title || 'Slideshow';
+      document.getElementById('slideshowMeta').textContent = slide
+        ? `${slideshow.index + 1} / ${slideshow.slides.length}`
+        : 'No stills';
+      const frame = document.getElementById('slideshowFrame');
+      frame.replaceChildren();
+      if (slide?.url) {
+        const img = document.createElement('img');
+        img.src = assetUrl(slide.url);
+        img.alt = slide.shotId || '';
+        img.decoding = 'async';
+        frame.appendChild(img);
+        if (slide.sub) frame.insertAdjacentHTML('beforeend', slide.sub);
+      } else {
+        const p = document.createElement('p');
+        p.className = 'lead';
+        p.style.cssText = 'color:#fff;padding:2rem';
+        p.textContent = 'No still for this beat';
+        frame.appendChild(p);
+      }
+      document.getElementById('slideshowCap').textContent = slide?.cap || '';
+      // Inline styles beat body.sb-body > * { position:relative; z-index:1 }.
+      overlay.hidden = false;
+      overlay.removeAttribute('hidden');
+      overlay.setAttribute('aria-hidden', 'false');
+      overlay.style.cssText = [
+        'position:fixed',
+        'inset:0',
+        'z-index:2147483646',
+        'background:rgba(8,14,18,0.92)',
+        'display:flex',
+        'align-items:center',
+        'justify-content:center',
+        'padding:1.25rem',
+        'pointer-events:auto',
+      ].join(';');
+      document.body.style.overflow = 'hidden';
+    }
+
+    function closeSlideshow() {
+      slideshow = null;
+      const overlay = document.getElementById('slideshowOverlay');
+      if (overlay) {
+        overlay.hidden = true;
+        overlay.setAttribute('hidden', '');
+        overlay.setAttribute('aria-hidden', 'true');
+        overlay.style.cssText = '';
+      }
+      document.body.style.overflow = '';
+    }
+
+    function openSlideshow(seqId) {
+      const seq = (DATA.sequences || []).find((s) => s.id === seqId);
+      if (!seq) {
+        setStatus('Scene not found for slideshow.');
+        return;
+      }
+      const assetShots = Object.fromEntries(
+        ((DATA.assets || {}).shots || []).map((s) => [s.shot_id, s])
+      );
+      const list = (DATA.shots || [])
+        .filter((s) => s.sequence_id === seqId)
+        .sort((a, b) => (a.beat_order || 0) - (b.beat_order || 0));
+      const slides = list.map((sh) => {
+        const asset = assetShots[sh.id] || {};
+        const url = stillUrlForAsset(asset);
+        const body = sh.dialogue
+          ? `${sh.speaker ? sh.speaker + ': ' : ''}${sh.dialogue}`
+          : (sh.action || '');
+        return {
+          shotId: sh.id,
+          url,
+          sub: stillSubtitleHtml(sh),
+          cap: `#${sh.beat_order || ''} · ${body}`.slice(0, 240),
+        };
+      }).filter((s) => s.url);
+      if (!slides.length) {
+        setStatus('No stills in this scene yet — generate first, then reopen Review.');
+        return;
+      }
+      reviewOpenId = seqId;
+      slideshow = {
+        seqId,
+        title: seq.scene_heading || seq.default_scene_heading || seq.id,
+        slides,
+        index: 0,
+      };
+      paintSlideshow();
+    }
+
+    async function assembleSequenceVideo(seqId) {
+      if (!seqId) { setStatus('Pick a scene first.'); return null; }
+      setStatus('Assembling scene video…');
+      try {
+        const out = await postJson(withPid('/api/prepro/assemble'), { sequence_id: seqId });
+        if (out.assets) DATA.assets = out.assets;
+        assetBust = Date.now();
+        const url = out.url
+          ? `${out.url}${out.url.includes('?') ? '&' : '?'}t=${assetBust}`
+          : '';
+        setStatus(url ? 'Scene video ready' : 'Assemble finished');
+        return { out, url };
+      } catch (err) {
+        setStatus(String(err.message || err));
+        return null;
+      }
+    }
+
+    function renderReview() {
+      const sequences = DATA.sequences || [];
+      const shots = DATA.shots || [];
+      if (reviewOpenId === null && sequences[0]) {
+        const preferred = selectedSequence || sceneOpenId || sequences[0].id;
+        reviewOpenId = sequences.some((s) => s.id === preferred)
+          ? preferred
+          : sequences[0].id;
+      }
+      if (
+        reviewOpenId
+        && sequences.length
+        && !sequences.some((s) => s.id === reviewOpenId)
+      ) {
+        reviewOpenId = sequences[0]?.id || '';
+      }
+      const bySeq = {};
+      shots.forEach((s) => {
+        const sid = s.sequence_id || '_';
+        if (!bySeq[sid]) bySeq[sid] = [];
+        bySeq[sid].push(s);
+      });
+      Object.values(bySeq).forEach((list) =>
+        list.sort((a, b) => (a.beat_order || 0) - (b.beat_order || 0))
+      );
+      const assetShots = Object.fromEntries(
+        ((DATA.assets || {}).shots || []).map((s) => [s.shot_id, s])
+      );
+      const have = stillCount();
+      const total = totalShots();
+      const sceneBlocks = sequences.length
+        ? sequences.map((seq, idx) => {
+            const list = bySeq[seq.id] || [];
+            const withStill = list.filter((sh) => {
+              const asset = assetShots[sh.id] || {};
+              return !!stillUrlForAsset(asset);
+            }).length;
+            const open = reviewOpenId === seq.id;
+            const title = seq.scene_heading || seq.default_scene_heading || seq.id;
+            const lookFeel = seq.look_feel_effective || seq.look_feel || seq.look_feel_suggested || '';
+            const sceneCastIds = Array.isArray(seq.character_ids) ? seq.character_ids.slice() : [];
+            const bibleChars = (DATA.characters || []).slice().sort((a, b) =>
+              String(a.name || a.id).localeCompare(String(b.name || b.id))
+            );
+            const castName = (cid) => {
+              const row = bibleChars.find((c) => c.id === cid);
+              return row?.name || cid;
+            };
+            const castChips = sceneCastIds.length
+              ? sceneCastIds.map((cid) => `
+                  <span class="cast-chip" data-cid="${esc(cid)}">
+                    ${esc(castName(cid))}
+                    <button type="button" class="btn-remove-cast" data-cid="${esc(cid)}" title="Remove from scene" aria-label="Remove ${esc(castName(cid))}">×</button>
+                  </span>`).join('')
+              : '<span class="hint">No continuous cast yet — add from the Cast list.</span>';
+            const addOptions = bibleChars
+              .filter((c) => c.id && !sceneCastIds.includes(c.id))
+              .map((c) => `<option value="${esc(c.id)}">${esc(c.name || c.id)}</option>`)
+              .join('');
+            // Only mount stills for the open scene — loading every scene's imgs freezes Review/Slideshow.
+            const cards = open
+              ? (list.map((sh) => {
+                  const asset = assetShots[sh.id] || {};
+                  const url = stillUrlForAsset(asset);
+                  const body = sh.dialogue
+                    ? `${sh.speaker ? sh.speaker + ': ' : ''}${sh.dialogue}`
+                    : (sh.action || '(empty beat)');
+                  return `
+                <div class="shot-card" data-shot="${esc(sh.id)}" data-has-still="${url ? 'true' : 'false'}">
+                  <div class="shot-meta">
+                    <span class="ord">#${esc(sh.beat_order || '')}</span>
+                    <span>${esc(sh.beat_kind || 'action')}</span>
+                  </div>
+                  ${url
+                    ? `<div class="still-wrap"><img src="${esc(assetUrl(url))}" alt="${esc(sh.id)}" loading="lazy" decoding="async" />${stillSubtitleHtml(sh)}</div>`
+                    : '<div class="empty-still">No still yet</div>'}
+                  <div class="cap">${esc(body.slice(0, 120))}</div>
+                  ${url ? `<textarea class="inp-repair-note" rows="2" placeholder="Optional repair note — e.g. keep composition, fix face and left hand"></textarea>` : ''}
+                  ${url && sh.dialogue && sh.caption_in_still
+                    ? `<button type="button" class="btn-regen" data-shot="${esc(sh.id)}" data-fresh="true" style="margin-top:0.45rem;width:100%" title="This still has the line drawn in. Generate a new text-free still; the app adds exact subtitles.">Regenerate without caption</button>`
+                    : `<button type="button" class="btn-regen" data-shot="${esc(sh.id)}" style="margin-top:0.45rem;width:100%">${url ? 'Repair from this still' : 'Generate from beat'}</button>`}
+                </div>`;
+                }).join('') || '<p class="lead" style="margin:0">No drawable beats in this scene yet.</p>')
+              : `<p class="lead" style="margin:0.35rem 0 0;color:var(--muted)">Open scene to load ${withStill} still${withStill === 1 ? '' : 's'}.</p>`;
+            return `
+              <div class="beat-scene ${open ? 'open' : ''}" data-seq="${esc(seq.id)}">
+                <div class="beat-scene-top">
+                  <button type="button" class="beat-scene-toggle" aria-expanded="${open ? 'true' : 'false'}">
+                    <span class="chev" aria-hidden="true">▸</span>
+                    <span class="scene-title">${esc(title)}</span>
+                    <span class="scene-meta">Scene ${idx + 1} · ${withStill}/${list.length} stills</span>
+                  </button>
+                  <div class="beat-scene-header-actions">
+                    <button type="button" class="primary btn-slideshow" ${withStill ? '' : 'disabled'} title="Open stills slideshow">Slideshow</button>
+                  </div>
+                </div>
+                <div class="beat-scene-body">
+                  <div class="scene-attrs">
+                    <div class="attr-block">
+                      <h4>1. Scene cast</h4>
+                      <p class="hint">Continuous cast for this scene (from Cast step 3). Guests named only in one beat still appear on that beat when the script mentions them — they do not need to stay on the scene list.</p>
+                      <div class="cast-editor" data-cast-ids="${esc(sceneCastIds.join(','))}">
+                        <div class="cast-chips">${castChips}</div>
+                        <div class="cast-add-row">
+                          <select class="inp-add-cast" ${addOptions ? '' : 'disabled'}>
+                            <option value="">${addOptions ? 'Add character…' : 'All cast already on scene'}</option>
+                            ${addOptions}
+                          </select>
+                          <button type="button" class="btn-add-cast" ${addOptions ? '' : 'disabled'}>Add</button>
+                        </div>
+                      </div>
+                    </div>
+                    <div class="attr-block">
+                      <h4>2. Look &amp; feel of the scene</h4>
+                      <textarea class="inp-look-feel" rows="2">${esc(lookFeel)}</textarea>
+                      <p class="hint">Suggested: ${esc(seq.look_feel_suggested || '—')}</p>
+                    </div>
+                    <div class="attr-actions">
+                      <button type="button" class="primary btn-save-scene-attrs">Save cast &amp; look</button>
+                    </div>
+                  </div>
+                  <div class="review-scene-tools">
+                    <button type="button" class="btn-assemble-scene" ${withStill ? '' : 'disabled'}>Assemble scene video</button>
+                  </div>
+                  <div class="shot-grid">${cards}</div>
+                  <div class="review-scene-video" data-seq="${esc(seq.id)}"></div>
+                </div>
+              </div>`;
+          }).join('')
+        : '<p class="empty-beats">Upload a PDF and generate stills first.</p>';
+
+      document.getElementById('step-review').innerHTML = `
+        <h2>Review</h2>
+        <p class="lead">Open one scene at a time, inspect stills, regenerate individual beats, and assemble that scene. Costume assignments live in Step 5: Wardrobe. To note problems on every image and export one repair brief for an external editor, use <a href="${esc(withPid('/feedback'))}">Image feedback</a>.</p>
+        <div class="stat-row">
+          <div class="stat"><div class="n">${sequences.length}</div><div class="l">Scenes</div></div>
+          <div class="stat"><div class="n">${have}/${total}</div><div class="l">Stills ready</div></div>
+        </div>
+        <div class="beat-list">${sceneBlocks}</div>
+        <div class="row" style="margin-top:1rem">
+          <button type="button" id="btnBackGen">← Generate</button>
+          <button type="button" class="primary" id="btnNextAssemble">Next: Motion →</button>
+        </div>
+      `;
+      document.querySelectorAll('#step-review .beat-scene').forEach((card) => {
+        const seqId = card.dataset.seq;
+        card.querySelector('.beat-scene-toggle')?.addEventListener('click', () => {
+          reviewOpenId = reviewOpenId === seqId ? '' : seqId;
+          renderReview();
+        });
+        card.querySelector('.btn-slideshow')?.addEventListener('click', (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          reviewOpenId = seqId;
+          // Open accordion if closed, without a full re-render (keeps click snappy).
+          if (!card.classList.contains('open')) {
+            document.querySelectorAll('#step-review .beat-scene.open').forEach((el) => {
+              el.classList.remove('open');
+              el.querySelector('.beat-scene-toggle')?.setAttribute('aria-expanded', 'false');
+            });
+            card.classList.add('open');
+            card.querySelector('.beat-scene-toggle')?.setAttribute('aria-expanded', 'true');
+          }
+          openSlideshow(seqId);
+        });
+        card.querySelector('.btn-assemble-scene')?.addEventListener('click', async (ev) => {
+          ev.stopPropagation();
+          reviewOpenId = seqId;
+          const result = await assembleSequenceVideo(seqId);
+          if (!result?.url) return;
+          const wrap = card.querySelector('.review-scene-video');
+          if (wrap) {
+            wrap.innerHTML = `
+              <p class="lead" style="margin:0.85rem 0 0.35rem">Scene cut</p>
+              <video controls src="${esc(result.url)}"></video>`;
+          }
+        });
+        card.querySelector('.btn-save-scene-attrs')?.addEventListener('click', async (ev) => {
+          ev.stopPropagation();
+          reviewOpenId = seqId;
+          const castEditor = card.querySelector('.cast-editor');
+          const characterIds = (castEditor?.dataset.castIds || '')
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean);
+          const lookFeel = (card.querySelector('.inp-look-feel')?.value || '').trim();
+          setStatus('Saving scene cast & look…');
+          try {
+            DATA = await postJson(
+              withPid('/api/prepro/sequence') + `&sequence_id=${encodeURIComponent(seqId)}`,
+              {
+                character_ids: characterIds,
+                look_feel: lookFeel,
+              },
+              'PUT'
+            );
+            setStatus('Scene cast & look saved — beat prompts updated');
+            renderReview();
+          } catch (err) { setStatus(String(err.message || err)); }
+        });
+        const syncCastEditor = async (nextIds) => {
+          reviewOpenId = seqId;
+          setStatus('Updating scene cast…');
+          try {
+            DATA = await postJson(
+              withPid('/api/prepro/sequence') + `&sequence_id=${encodeURIComponent(seqId)}`,
+              { character_ids: nextIds },
+              'PUT'
+            );
+            setStatus('Scene cast updated — beat casts & prompts rebuilt');
+            renderReview();
+          } catch (err) { setStatus(String(err.message || err)); }
+        };
+        card.querySelectorAll('.btn-remove-cast').forEach((btn) => {
+          btn.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            const removeId = btn.dataset.cid;
+            const castEditor = card.querySelector('.cast-editor');
+            const current = (castEditor?.dataset.castIds || '')
+              .split(',')
+              .map((s) => s.trim())
+              .filter(Boolean)
+              .filter((cid) => cid !== removeId);
+            syncCastEditor(current);
+          });
+        });
+        card.querySelector('.btn-add-cast')?.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          const select = card.querySelector('.inp-add-cast');
+          const addId = (select?.value || '').trim();
+          if (!addId) return;
+          const castEditor = card.querySelector('.cast-editor');
+          const current = (castEditor?.dataset.castIds || '')
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean);
+          if (!current.includes(addId)) current.push(addId);
+          syncCastEditor(current);
+        });
+      });
+      document.querySelectorAll('#step-review .btn-regen').forEach((btn) => {
+        btn.addEventListener('click', async (ev) => {
+          ev.stopPropagation();
+          const shotId = btn.dataset.shot;
+          const shotCard = btn.closest('.shot-card');
+          const repairFromExisting = shotCard?.dataset.hasStill === 'true' && btn.dataset.fresh !== 'true';
+          const repairInstructions = shotCard?.querySelector('.inp-repair-note')?.value?.trim() || '';
+          const card = btn.closest('.beat-scene');
+          if (card?.dataset.seq) reviewOpenId = card.dataset.seq;
+          btn.disabled = true;
+          btn.textContent = '…';
+          setStatus(`Regenerating ${shotId}…`);
+          try {
+            await postJson(withPid('/api/prepro/generate'), {
+              shot_id: shotId,
+              auto_approve: true,
+              max_attempts: 2,
+              provider: 'auto',
+              repair_from_existing: repairFromExisting,
+              repair_instructions: repairInstructions || null,
+            });
+            DATA = await fetchJson(withPid('/api/prepro'));
+            assetBust = Date.now();
+            setStatus(`${shotId} updated`);
+            renderReview();
+          } catch (err) {
+            setStatus(String(err.message || err));
+            btn.disabled = false;
+            btn.textContent = repairFromExisting ? 'Repair from this still' : 'Generate from beat';
+          }
+        });
+      });
+      document.getElementById('btnBackGen').onclick = () => setStep('generate');
+      document.getElementById('btnNextAssemble').onclick = () => setStep('motion');
+    }
+
+    const AUDIO_MODE_LABELS = {
+      ambient: 'Ambience only',
+      swap: 'Voice swap (lip sync)',
+      overlay: 'Voice overlay',
+      native: 'Model voice',
+      lipsync: 'Lip-sync to voice (experimental)',
+    };
+
+    function languageOptionsHtml(langs, current) {
+      const groups = [
+        ['Voice swap with lip sync', (l) => l.swap],
+        ['Lip-sync to voice (experimental) or overlay', (l) => !l.swap && l.lipsync],
+        ['Voice overlay only', (l) => !l.swap && !l.lipsync],
+      ];
+      return groups.map(([label, test]) => {
+        const opts = langs.filter(test).map((l) =>
+          `<option value="${esc(l.code)}" ${l.code === current ? 'selected' : ''}>${esc(l.name)}</option>`).join('');
+        return opts ? `<optgroup label="${esc(label)}">${opts}</optgroup>` : '';
+      }).join('');
+    }
+
+    function languageHelp(langs, code) {
+      const l = langs.find((x) => x.code === code);
+      if (!l) return '';
+      if (l.swap) return `${l.name}: on-screen lines are lip-synced by Seedance and converted to each character's voice.`;
+      if (l.lipsync) return `${l.name}: lines are laid over the clip in each character's voice; you can try "Lip-sync to voice" per beat.`;
+      return `${l.name}: Seedance cannot speak ${l.name}, so lines are laid over the clip in each character's voice (mouth movement is approximate).`;
+    }
+
+    async function loadMotion() {
+      MOTION = await fetchJson(withPid('/api/prepro/motion'));
+      return MOTION;
+    }
+
+    function scheduleMotionPoll() {
+      clearTimeout(motionPollTimer);
+      if (!MOTION?.active_job) return;
+      motionPollTimer = setTimeout(async () => {
+        try {
+          await loadMotion();
+          if (STEP === 'motion') renderMotion(true);
+        } catch (_) { /* transient */ }
+        scheduleMotionPoll();
+      }, 4000);
+    }
+
+    async function confirmAndRun(url, body, label) {
+      try {
+        return await postJson(url, body);
+      } catch (err) {
+        const msg = String(err.message || err);
+        if (!msg.includes('Confirm the estimated cost')) throw err;
+        const est = await postJson(withPid('/api/prepro/motion/estimate'), body.beat_ids ? { beat_ids: body.beat_ids } : { sequence_id: body.sequence_id });
+        const t = est.totals || {};
+        const ok = confirm(`${label}\n\n${t.beats} clips · ${t.seconds}s of video at ${t.resolution}\n` +
+          `Video ≈ $${t.video_usd} · Voice ≈ $${t.voice_usd} · Clean plates ≈ $${t.clean_plate_usd}\nTotal ≈ $${t.estimated_usd}\n\nProceed?`);
+        if (!ok) return null;
+        return postJson(url, { ...body, confirmed_estimate_usd: t.estimated_usd });
+      }
+    }
+
+    function motionJobHtml(job) {
+      if (!job) return '';
+      const total = (job.beat_ids || []).length;
+      const done = (job.done || []).length + Object.keys(job.failed || {}).length;
+      const failed = Object.entries(job.failed || {}).map(([b, e]) => `<li>${esc(b)}: ${esc(e)}</li>`).join('');
+      const active = ['queued', 'running'].includes(job.status);
+      return `
+        <div class="motion-job">
+          <strong>Job ${esc(job.status)}</strong> · ${done}/${total} beats${job.current ? ` · rendering ${esc(job.current)}` : ''}
+          ${job.spent_usd != null ? ` · spent $${Number(job.spent_usd).toFixed(2)}` : ''} · cap $${Number(job.max_usd || 0).toFixed(2)}
+          <progress max="${total || 1}" value="${done}"></progress>
+          ${failed ? `<ul class="err">${failed}</ul>` : ''}
+          ${active ? `<button type="button" class="danger" id="btnMotionCancel" data-job="${esc(job.job_id)}">Cancel job</button>` : ''}
+        </div>`;
+    }
+
+    async function renderMotion(fromPoll) {
+      const host = document.getElementById('step-motion');
+      if (!MOTION || !fromPoll) {
+        host.innerHTML = '<h2>Motion</h2><p class="lead">Loading…</p>';
+        try { await loadMotion(); } catch (err) { host.innerHTML = `<h2>Motion</h2><p class="lead">${esc(err.message || err)}</p>`; return; }
+      }
+      const m = MOTION || {};
+      const s = m.settings || {};
+      const seqs = DATA.sequences || [];
+      if (!motionSequence && seqs.length) motionSequence = seqs[0].id;
+      const seqOpts = seqs.map((q) => `<option value="${esc(q.id)}" ${q.id === motionSequence ? 'selected' : ''}>${esc(q.scene_heading || q.id)}</option>`).join('');
+      const assetShots = Object.fromEntries(((DATA.assets || {}).shots || []).map((r) => [r.shot_id, r]));
+      const shots = (DATA.shots || []).filter((sh) => sh.sequence_id === motionSequence);
+      const langCode = s.dialogue_language || 'en';
+      const langInfo = (m.languages || []).find((l) => l.code === langCode) || { code: langCode, name: langCode, swap: true, lipsync: true };
+      const beats = shots.map((sh) => {
+        const rec = (m.by_shot || {})[sh.id] || {};
+        const still = assetShots[sh.id] || {};
+        const hasStill = !!(still.has_selected && !still.selected_is_stub);
+        const clip = rec.status === 'approved' ? (rec.approved_url || rec.clip_url) : (rec.clip_url || rec.approved_url);
+        const media = clip
+          ? `<video controls preload="metadata" src="${esc(assetUrl(clip))}"></video>`
+          : (still.selected_url ? `<img src="${esc(assetUrl(still.selected_url))}" alt="${esc(sh.id)}" />` : '<div class="wardrobe-placeholder">No approved still</div>');
+        const line = sh.dialogue ? `${sh.speaker || ''}: “${sh.dialogue}”` : (sh.action || '');
+        const override = rec.audio_mode_override || 'auto';
+        const modeOpts = ['auto', 'swap', 'overlay', 'native', 'lipsync'].map((k) => {
+          const blocked = (k === 'swap' && !langInfo.swap) || ((k === 'lipsync' || k === 'native') && !langInfo.lipsync);
+          const label = k === 'auto' ? 'Auto (recommended)' : AUDIO_MODE_LABELS[k] + (blocked ? ` — not available in ${langInfo.name}` : '');
+          return `<option value="${k}" ${override === k ? 'selected' : ''} ${blocked && override !== k ? 'disabled' : ''}>${esc(label)}</option>`;
+        }).join('');
+        return `
+          <div class="motion-beat" data-beat="${esc(sh.id)}">
+            ${media}
+            <div><strong>${esc(sh.id)}</strong> <span class="meta">${esc(rec.status || (hasStill ? 'not rendered' : 'needs still'))}${rec.audio_mode ? ' · ' + esc(AUDIO_MODE_LABELS[rec.audio_mode] || rec.audio_mode) : ''}${rec.duration_s ? ' · ' + esc(rec.duration_s) + 's' : ''}</span></div>
+            <div class="meta">${esc(line.slice(0, 180))}</div>
+            ${rec.audio_reason ? `<div class="meta">Audio: ${esc(rec.audio_reason)}</div>` : ''}
+            ${rec.error ? `<div class="err">${esc(rec.error)}</div>` : ''}
+            ${sh.dialogue ? `<label class="meta">Dialogue audio <select class="sel-audio-mode">${modeOpts}</select></label>` : ''}
+            <input type="text" class="inp-motion-notes" placeholder="Director note for the next take" value="${esc(rec.notes || '')}" maxlength="500" />
+            <div class="row">
+              <button type="button" class="btn-motion-regen" ${hasStill ? '' : 'disabled'}>${rec.clip_path ? 'Regenerate' : 'Generate'}</button>
+              ${rec.clip_path && rec.status !== 'approved' ? '<button type="button" class="primary btn-motion-approve">Approve</button>' : ''}
+              ${rec.status === 'approved' ? '<span class="voice-badge ready">approved</span>' : ''}
+            </div>
+          </div>`;
+      }).join('');
+      const warn = !m.video_available
+        ? '<p class="lead">Set <code>ARK_API_KEY</code> (BytePlus ModelArk) to generate clips, or run with <code>SCRIPTBOX_OFFLINE=1</code> for a free dry run.</p>'
+        : (m.offline ? '<p class="lead">Offline dry run: clips are local pan-and-zoom placeholders; no paid calls.</p>' : '');
+      host.innerHTML = `
+        <h2>Motion</h2>
+        <p class="lead">Turn approved stills into clips with Seedance 2.5. Dialogue uses each character's ElevenLabs voice: a voice swap keeps lip sync; an overlay is used for off-screen lines, wide shots and languages voice swap does not support. "Lip-sync to voice" (per beat, experimental) sends the character's speech to Seedance as reference audio; the still guides the shot instead of being its exact first frame.</p>
+        ${warn}
+        <div class="motion-settings">
+          <div class="field"><label>Dialogue language</label><select id="motionLang">${languageOptionsHtml(m.languages || [], s.dialogue_language || 'en')}</select>
+            <div id="motionLangHelp" style="font-size:0.75rem;color:var(--muted);max-width:22rem;margin-top:0.25rem">${esc(languageHelp(m.languages || [], s.dialogue_language || 'en'))}</div></div>
+          <div class="field"><label>Resolution</label><select id="motionRes">${[['480p', '480p · cheaper (~$0.13/s)'], ['720p', '720p · sharper (~$0.30/s)']].map(([r, label]) => `<option value="${r}" ${s.resolution === r ? 'selected' : ''}>${label}</option>`).join('')}</select></div>
+          <div class="field"><label>Default dialogue audio</label><select id="motionMode">${['auto', 'swap', 'overlay', 'native'].map((k) => `<option value="${k}" ${s.default_audio_mode === k ? 'selected' : ''}>${k === 'auto' ? 'Auto per beat (recommended)' : esc(AUDIO_MODE_LABELS[k])}</option>`).join('')}</select></div>
+          <div class="field"><label><input type="checkbox" id="motionSubs" ${s.subtitles !== false ? 'checked' : ''} /> Burn exact subtitles in cuts</label></div>
+          <button type="button" id="btnMotionSettings">Save settings</button>
+        </div>
+        <div class="field" style="margin-top:0.8rem">
+          <label>Scene</label>
+          <select id="motionSequence">${seqOpts}</select>
+        </div>
+        <div class="row">
+          <button type="button" id="btnMotionEstimate">Estimate cost</button>
+          <button type="button" class="primary" id="btnMotionScene" ${m.active_job || !m.video_available ? 'disabled' : ''}>Generate clips for this scene</button>
+          <label><input type="checkbox" id="motionAutoApprove" /> Auto-approve finished clips</label>
+        </div>
+        <div id="motionEstimate"></div>
+        ${motionJobHtml(m.active_job || (m.jobs || [])[0])}
+        <div class="motion-beats">${beats || '<p class="lead">No beats in this scene.</p>'}</div>
+        <div class="row" style="margin-top:1rem">
+          <button type="button" id="btnMotionBack">← Review</button>
+          <button type="button" class="primary" id="btnMotionNext">Next: Edit →</button>
+        </div>`;
+      document.getElementById('btnMotionBack').onclick = () => setStep('review');
+      document.getElementById('btnMotionNext').onclick = () => { if (motionSequence) EDIT.seq = motionSequence; setStep('edit'); };
+      document.getElementById('motionSequence').onchange = (e) => { motionSequence = e.target.value; renderMotion(true); };
+      document.getElementById('motionLang').onchange = (e) => {
+        document.getElementById('motionLangHelp').textContent = languageHelp(m.languages || [], e.target.value);
+      };
+      document.getElementById('btnMotionSettings').onclick = async () => {
+        try {
+          MOTION = await postJson(withPid('/api/prepro/motion/settings'), {
+            dialogue_language: document.getElementById('motionLang').value,
+            resolution: document.getElementById('motionRes').value,
+            default_audio_mode: document.getElementById('motionMode').value,
+            subtitles: document.getElementById('motionSubs').checked,
+          }, 'PUT');
+          setStatus('Motion settings saved');
+          renderMotion(true);
+        } catch (err) { setStatus(String(err.message || err)); }
+      };
+      document.getElementById('btnMotionEstimate').onclick = async () => {
+        try {
+          const est = await postJson(withPid('/api/prepro/motion/estimate'), { sequence_id: motionSequence });
+          const t = est.totals || {};
+          document.getElementById('motionEstimate').innerHTML = `
+            <p class="lead">${t.beats} clips · ${t.seconds}s at ${esc(t.resolution)} · video ≈ $${t.video_usd} · voice ≈ $${t.voice_usd}
+            (${t.voice_characters} chars) · clean plates ${t.clean_plates} ≈ $${t.clean_plate_usd} · <strong>total ≈ $${t.estimated_usd}</strong>
+            ${(est.missing_stills || []).length ? `<br>Without approved stills (skipped): ${esc(est.missing_stills.join(', '))}` : ''}
+            ${(est.speakers_without_voice || []).length ? `<br>No voice yet (model voice used): ${esc(est.speakers_without_voice.join(', '))}` : ''}</p>`;
+        } catch (err) { setStatus(String(err.message || err)); }
+      };
+      document.getElementById('btnMotionScene').onclick = async () => {
+        try {
+          const out = await confirmAndRun(withPid('/api/prepro/motion/start'), {
+            sequence_id: motionSequence, auto_approve: document.getElementById('motionAutoApprove').checked,
+          }, 'Generate motion clips for this scene?');
+          if (!out) return;
+          MOTION = out;
+          setStatus('Motion job started');
+          renderMotion(true);
+          scheduleMotionPoll();
+        } catch (err) { setStatus(String(err.message || err)); }
+      };
+      document.getElementById('btnMotionCancel')?.addEventListener('click', async (e) => {
+        try {
+          MOTION = await postJson(withPid('/api/prepro/motion/cancel') + `&job_id=${encodeURIComponent(e.target.dataset.job)}`, {});
+          setStatus('Cancel requested');
+          renderMotion(true);
+        } catch (err) { setStatus(String(err.message || err)); }
+      });
+      document.querySelectorAll('#step-motion .motion-beat').forEach((card) => {
+        const beat_id = card.dataset.beat;
+        const fields = () => ({
+          beat_id,
+          audio_mode: card.querySelector('.sel-audio-mode')?.value,
+          notes: card.querySelector('.inp-motion-notes')?.value || '',
+        });
+        card.querySelector('.sel-audio-mode')?.addEventListener('change', async () => {
+          try { MOTION = await postJson(withPid('/api/prepro/motion/beat'), fields(), 'PUT'); } catch (err) { setStatus(String(err.message || err)); }
+        });
+        card.querySelector('.btn-motion-regen')?.addEventListener('click', async () => {
+          try {
+            const out = await confirmAndRun(withPid('/api/prepro/motion/regenerate'), fields(), `Render ${beat_id}?`);
+            if (!out) return;
+            MOTION = out;
+            setStatus(`Rendering ${beat_id}…`);
+            renderMotion(true);
+            scheduleMotionPoll();
+          } catch (err) { setStatus(String(err.message || err)); }
+        });
+        card.querySelector('.btn-motion-approve')?.addEventListener('click', async () => {
+          try {
+            MOTION = await postJson(withPid('/api/prepro/motion/approve'), { beat_id });
+            setStatus(`${beat_id} approved`);
+            renderMotion(true);
+          } catch (err) { setStatus(String(err.message || err)); }
+        });
+      });
+      scheduleMotionPoll();
+    }
+
+    function renderAssemble() {
+      const seqOpts = (DATA.sequences || []).map((s) =>
+        `<option value="${esc(s.id)}">${esc(s.scene_heading || s.id)}</option>`
+      ).join('');
+      const fullUrl = withPid('/api/prepro/asset') + '&path=exports/screenplayed.mp4&t=' + assetBust;
+      document.getElementById('step-assemble').innerHTML = `
+        <h2>Assemble</h2>
+        <p class="lead">Stitch approved stills (animatic) or approved motion clips into a scene cut or the full film. Beats without a clip fall back to their still.</p>
+        <div class="field">
+          <label>Cut</label>
+          <select id="assembleMode">
+            <option value="animatic">Animatic (stills)</option>
+            <option value="motion">Motion (video clips with voices)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label><input type="checkbox" id="assembleSubs" checked /> Burn exact subtitles (motion cut)</label>
+        </div>
+        <div class="field">
+          <label>Scene for scene-only assemble</label>
+          <select id="assembleSequence"><option value="">—</option>${seqOpts}</select>
+        </div>
+        <div class="row">
+          <button type="button" id="btnAssembleScene">Assemble this scene</button>
+          <button type="button" class="primary" id="btnAssembleFull">Assemble full film</button>
+          <button type="button" id="btnBackReview">← Review</button>
+        </div>
+        <div id="videoWrap"></div>
+      `;
+      const showVideo = (url, label) => {
+        document.getElementById('videoWrap').innerHTML = `
+          <p class="lead">${esc(label)}</p>
+          <video controls src="${esc(url)}"></video>`;
+      };
+      const cutOptions = () => ({
+        mode: document.getElementById('assembleMode').value,
+        subtitles: document.getElementById('assembleSubs').checked,
+      });
+      const cutSummary = (out) => out.mode === 'motion'
+        ? `${out.clips} clips + ${out.stills} stills`
+        : `${out.frame_count} frames`;
+      document.getElementById('btnAssembleFull').onclick = async () => {
+        setStatus('Assembling full film…');
+        try {
+          const out = await postJson(withPid('/api/prepro/assemble'), cutOptions());
+          if (out.assets) DATA.assets = out.assets;
+          assetBust = Date.now();
+          setStatus(`Full film ready · ${cutSummary(out)}`);
+          showVideo(out.url + '&t=' + assetBust, 'Full film');
+        } catch (err) { setStatus(String(err.message || err)); }
+      };
+      document.getElementById('btnAssembleScene').onclick = async () => {
+        const sequence_id = document.getElementById('assembleSequence').value;
+        if (!sequence_id) { setStatus('Pick a scene.'); return; }
+        setStatus('Assembling scene…');
+        try {
+          const out = await postJson(withPid('/api/prepro/assemble'), { sequence_id, ...cutOptions() });
+          assetBust = Date.now();
+          setStatus(`Scene ready · ${cutSummary(out)}`);
+          showVideo(out.url + '&t=' + assetBust, 'Scene video');
+        } catch (err) { setStatus(String(err.message || err)); }
+      };
+      document.getElementById('btnBackReview').onclick = () => setStep('review');
+      // Try show existing full film
+      showVideo(fullUrl, 'Current full film (if assembled)');
+    }
+
+    const EDIT = { seq: '', data: null, layout: [], total: 0, sel: null, pps: 70, t: 0, playing: false, last: 0,
+      stopAt: null, cur: null, dirty: {}, peaks: {}, keys: false };
+    const DUCK_LABELS = {
+      none: 'Keep ambience at full level', light: 'Dip slightly', medium: 'Dip (default)',
+      strong: 'Dip a lot', mute: 'Mute while the line plays',
+    };
+
+    function edFmt(s) {
+      const v = Math.max(0, s || 0);
+      return `${Math.floor(v / 60)}:${(v % 60).toFixed(1).padStart(4, '0')}`;
+    }
+
+    function edEff(b) { return { ...(b.edit || {}), ...(EDIT.dirty[b.beat_id] || {}) }; }
+
+    function edSubWindow(b, e, row) {
+      if (e.subtitles === 'off') return null;
+      const lo = row.ti, hi = Math.max(0.5, b.duration_s - row.to);
+      let s, en;
+      if (e.subtitles === 'custom' && e.sub_start_s != null && e.sub_end_s != null) {
+        s = +e.sub_start_s; en = +e.sub_end_s;
+      } else if (b.speech_window) {
+        const shift = b.mode === 'overlay' ? (+e.voice_offset_s || 0) - (+(b.edit || {}).voice_offset_s || 0) : 0;
+        s = b.speech_window[0] + shift - 0.1; en = b.speech_window[1] + shift + 0.4;
+      } else {
+        s = lo + 0.2; en = hi - 0.2;
+      }
+      s = Math.max(lo, s); en = Math.min(hi, en);
+      return en - s >= 0.3 ? [s, en] : null;
+    }
+
+    function edLayout() {
+      let cursor = 0;
+      return ((EDIT.data || {}).beats || []).map((b) => {
+        const e = edEff(b);
+        const row = { b, e, start: cursor, len: 0, ti: 0, to: 0, voiceAt: null, voiceLen: 0, sub: null };
+        if (b.kind === 'clip') {
+          const d = b.duration_s || 0;
+          row.ti = Math.min(Math.max(0, +e.trim_in_s || 0), Math.max(0, d - 0.5));
+          row.to = Math.min(Math.max(0, +e.trim_out_s || 0), Math.max(0, d - row.ti - 0.5));
+          row.len = d - row.ti - row.to;
+          if (b.voice_url && b.voice_duration_s) {
+            row.voiceAt = b.mode === 'overlay' ? (+e.voice_offset_s || 0) : 0;
+            row.voiceLen = b.voice_duration_s;
+          }
+          if (b.dialogue) row.sub = edSubWindow(b, e, row);
+        } else if (b.kind === 'still') {
+          row.len = b.duration_s || 0;
+          if (b.dialogue) row.sub = b.subtitle_window;
+        }
+        cursor += row.len;
+        return row;
+      });
+    }
+
+    async function edLoad() {
+      EDIT.data = await fetchJson(withPid('/api/prepro/motion/timeline') + `&sequence_id=${encodeURIComponent(EDIT.seq)}`);
+      EDIT.layout = edLayout();
+    }
+
+    function edPeaks(url) {
+      if (!EDIT.peaks[url]) {
+        EDIT.peaks[url] = (async () => {
+          const buf = await (await fetch(assetUrl(url))).arrayBuffer();
+          const Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+          const audio = await new Ctx(1, 2, 44100).decodeAudioData(buf);
+          const data = audio.getChannelData(0);
+          const n = 400, size = Math.max(1, Math.floor(data.length / n)), out = new Float32Array(n);
+          for (let i = 0; i < n; i++) {
+            let m = 0;
+            for (let j = i * size; j < Math.min(data.length, (i + 1) * size); j += 8) m = Math.max(m, Math.abs(data[j]));
+            out[i] = m;
+          }
+          return out;
+        })().catch(() => null);
+      }
+      return EDIT.peaks[url];
+    }
+
+    function edDrawWave(canvas) {
+      edPeaks(canvas.dataset.peaks).then((peaks) => {
+        if (!peaks || !canvas.isConnected) return;
+        const w = canvas.clientWidth, h = canvas.clientHeight;
+        canvas.width = w; canvas.height = h;
+        const g = canvas.getContext('2d');
+        g.fillStyle = 'rgba(190,222,255,0.6)';
+        let max = 0.01;
+        peaks.forEach((p) => { if (p > max) max = p; });
+        for (let x = 0; x < w; x++) {
+          const bh = Math.max(1, (peaks[Math.floor((x / w) * peaks.length)] / max) * (h - 6));
+          g.fillRect(x, (h - bh) / 2, 1, bh);
+        }
+      });
+    }
+
+    function edPaint() {
+      const host = document.getElementById('edTracks');
+      if (!host) return;
+      const rows = edLayout();
+      EDIT.layout = rows;
+      EDIT.total = rows.reduce((n, r) => n + r.len, 0);
+      const pps = EDIT.pps;
+      const x = (s) => (s * pps).toFixed(1);
+      const width = Math.max(EDIT.total * pps + 80, host.clientWidth || 600);
+      const step = pps >= 80 ? 1 : pps >= 40 ? 2 : 5;
+      let ticks = '';
+      for (let s = 0; s <= EDIT.total + step; s += step) ticks += `<div class="ed-tick" style="left:${x(s)}px">${edFmt(s)}</div>`;
+      const sel = (r) => (EDIT.sel === r.b.beat_id ? ' sel' : '');
+      const pic = [], voice = [], amb = [], subs = [];
+      rows.forEach((r) => {
+        if (!r.len) return;
+        const b = r.b, id = esc(b.beat_id), pos = `left:${x(r.start)}px;width:${x(r.len)}px`;
+        const bg = b.still_url ? `;background-image:url(&quot;${esc(assetUrl(b.still_url))}&quot;)` : '';
+        pic.push(`<div class="ed-block ed-pic ${b.kind}${sel(r)}" data-beat="${id}" style="${pos}${bg}" title="${esc(b.dialogue || b.action)}">#${esc(b.order ?? '')}${b.speaker && b.dialogue ? ' ' + esc(b.speaker) : ''}${b.kind === 'still' ? ' · still' : ''}</div>`);
+        if (r.voiceAt != null) {
+          const vs = r.start + (r.voiceAt - r.ti);
+          const locked = b.mode !== 'overlay' || !b.remixable || b.busy;
+          const over = r.voiceAt + r.voiceLen > b.duration_s - r.to + 0.05;
+          const tip = locked ? (b.mode === 'swap' ? 'Voice swap follows the lips; its timing is fixed' : 'Select to adjust') : 'Drag to move the line';
+          voice.push(`<div class="ed-block ed-voice${locked ? ' locked' : ''}${sel(r)}" data-beat="${id}" ${locked ? '' : 'data-drag="voice"'} style="left:${x(vs)}px;width:${x(r.voiceLen)}px${over ? ';border-color:#f25f5c' : ''}" title="${esc(over ? 'The line runs past the end of the clip and will be cut off' : tip)}"><canvas data-peaks="${esc(b.voice_url)}"></canvas><span>${esc(b.speaker || 'Voice')}</span></div>`);
+        } else if (b.dialogue && b.kind === 'clip') {
+          voice.push(`<div class="ed-block ed-note${sel(r)}" data-beat="${id}" style="${pos}">${esc(AUDIO_MODE_LABELS[b.mode] || 'No separate voice')}</div>`);
+        }
+        if (b.kind === 'clip') {
+          const duck = r.e.duck || 'medium';
+          const gain = +r.e.bed_gain_db || 0;
+          const label = r.voiceAt != null ? DUCK_LABELS[duck] + (gain ? ` · ${gain > 0 ? '+' : ''}${gain} dB` : '') : 'Scene sound';
+          amb.push(`<div class="ed-block ed-amb duck-${esc(duck)}${sel(r)}" data-beat="${id}" style="${pos}">${esc(label)}</div>`);
+        }
+        if (r.sub) {
+          const locked = b.kind !== 'clip' || b.busy;
+          const ss = r.start + (r.sub[0] - r.ti);
+          subs.push(`<div class="ed-block ed-subbar${locked ? ' locked' : ''}${sel(r)}" data-beat="${id}" ${locked ? '' : 'data-drag="sub"'} style="left:${x(ss)}px;width:${x(r.sub[1] - r.sub[0])}px" title="${esc(b.dialogue)}">${locked ? '' : '<i class="h l" data-drag="sub-l"></i><i class="h r" data-drag="sub-r"></i>'}<span style="padding-left:6px">${esc(b.dialogue)}</span></div>`);
+        }
+      });
+      host.innerHTML = `
+        <div class="ed-inner" style="width:${width}px">
+          <div class="ed-ruler">${ticks}</div>
+          <div class="ed-row">${pic.join('')}</div>
+          <div class="ed-row">${voice.join('')}</div>
+          <div class="ed-row">${amb.join('')}</div>
+          <div class="ed-row">${subs.join('')}</div>
+          <div class="ed-playhead" id="edPlayhead" style="left:${x(EDIT.t)}px"></div>
+        </div>`;
+      host.querySelectorAll('canvas[data-peaks]').forEach(edDrawWave);
+    }
+
+    function edRow(id) { return EDIT.layout.find((r) => r.b.beat_id === id) || null; }
+    function edFind(t) { return EDIT.layout.find((r) => r.len > 0 && t >= r.start && t < r.start + r.len - 1e-3) || null; }
+
+    function edUpdateUI() {
+      const head = document.getElementById('edPlayhead');
+      if (head) head.style.left = `${(EDIT.t * EDIT.pps).toFixed(1)}px`;
+      const time = document.getElementById('edTime');
+      if (time) time.textContent = `${edFmt(EDIT.t)} / ${edFmt(EDIT.total)}`;
+      const sub = document.getElementById('edSub');
+      const row = edFind(EDIT.t);
+      if (sub) {
+        const local = row ? row.ti + (EDIT.t - row.start) : -1;
+        const on = !!(row && row.sub && local >= row.sub[0] && local <= row.sub[1] && (EDIT.data || {}).subtitles !== false);
+        sub.hidden = !on;
+        if (on) sub.innerHTML = `${row.b.speaker ? `<b>${esc(row.b.speaker)}</b>` : ''}${esc(row.b.dialogue)}`;
+      }
+      const tracks = document.getElementById('edTracks');
+      if (tracks) {
+        const px = EDIT.t * EDIT.pps;
+        if (px < tracks.scrollLeft || px > tracks.scrollLeft + tracks.clientWidth - 40) tracks.scrollLeft = Math.max(0, px - 80);
+      }
+    }
+
+    function edShow(row, local) {
+      const video = document.getElementById('edVideo'), img = document.getElementById('edStill');
+      const empty = document.querySelector('#edViewer .ed-empty');
+      if (!video || !img) return;
+      if (empty) empty.hidden = true;
+      EDIT.cur = row.b.beat_id;
+      if (row.b.kind === 'clip') {
+        img.hidden = true; video.hidden = false;
+        const src = assetUrl(row.b.video_url), target = row.ti + local;
+        if (video.dataset.src !== src) {
+          video.dataset.src = src;
+          video.src = src;
+          video.addEventListener('loadedmetadata', () => {
+            video.currentTime = target;
+            if (EDIT.playing) video.play().catch(() => {});
+          }, { once: true });
+        } else {
+          if (Math.abs(video.currentTime - target) > 0.15) video.currentTime = target;
+          if (EDIT.playing && video.paused) video.play().catch(() => {});
+        }
+      } else {
+        video.pause(); video.hidden = true; img.hidden = false;
+        const src = assetUrl(row.b.still_url);
+        if (img.dataset.src !== src) { img.dataset.src = src; img.src = src; }
+      }
+    }
+
+    function edSeek(t) {
+      EDIT.t = Math.min(Math.max(0, t), Math.max(0, EDIT.total - 0.01));
+      const row = edFind(EDIT.t);
+      if (row) edShow(row, EDIT.t - row.start);
+      edUpdateUI();
+    }
+
+    function edPause() {
+      EDIT.playing = false;
+      EDIT.stopAt = null;
+      document.getElementById('edVideo')?.pause();
+      const btn = document.getElementById('edPlay');
+      if (btn) btn.textContent = '▶ Play scene';
+    }
+
+    function edPlay(fromT, stopAt) {
+      if (!EDIT.total) { setStatus('Nothing to play: this scene has no clips or stills yet.'); return; }
+      if (fromT != null) EDIT.t = fromT;
+      else if (EDIT.t >= EDIT.total - 0.05) EDIT.t = 0;
+      EDIT.stopAt = stopAt ?? null;
+      EDIT.playing = true;
+      const btn = document.getElementById('edPlay');
+      if (btn) btn.textContent = '❚❚ Pause';
+      const row = edFind(EDIT.t);
+      if (row) edShow(row, EDIT.t - row.start);
+      EDIT.last = performance.now();
+      requestAnimationFrame(edTick);
+    }
+
+    function edTick(now) {
+      if (!EDIT.playing) return;
+      if (STEP !== 'edit') { edPause(); return; }
+      const row = edRow(EDIT.cur) || edFind(EDIT.t);
+      if (!row) { edPause(); return; }
+      const video = document.getElementById('edVideo');
+      if (row.b.kind === 'clip' && video && video.readyState >= 2 && !video.seeking && video.dataset.src === assetUrl(row.b.video_url)) {
+        EDIT.t = row.start + Math.max(0, video.currentTime - row.ti);
+      } else if (row.b.kind !== 'clip') {
+        EDIT.t += (now - EDIT.last) / 1000;
+      }
+      EDIT.last = now;
+      if (EDIT.stopAt != null && EDIT.t >= EDIT.stopAt - 0.02) { EDIT.t = Math.min(EDIT.stopAt, EDIT.total); edPause(); edUpdateUI(); return; }
+      if (EDIT.t >= row.start + row.len - 0.03 || (row.b.kind === 'clip' && video?.ended)) {
+        const next = EDIT.layout.find((r) => r.len > 0 && r.start >= row.start + row.len - 1e-3);
+        if (!next) { EDIT.t = EDIT.total; edPause(); edUpdateUI(); return; }
+        EDIT.t = next.start;
+        edShow(next, 0);
+      }
+      edUpdateUI();
+      requestAnimationFrame(edTick);
+    }
+
+    function edSetDirty(id, key, value) {
+      EDIT.dirty[id] = { ...(EDIT.dirty[id] || {}), [key]: value };
+    }
+
+    function edPointerDown(ev) {
+      const inner = ev.currentTarget.querySelector('.ed-inner');
+      if (!inner) return;
+      const left = inner.getBoundingClientRect().left;
+      if (ev.target.closest('.ed-ruler')) { edSeek((ev.clientX - left) / EDIT.pps); return; }
+      const blk = ev.target.closest('[data-beat]');
+      if (!blk) return;
+      const id = blk.dataset.beat;
+      const changed = EDIT.sel !== id;
+      EDIT.sel = id;
+      const row = edRow(id);
+      const kind = ev.target.closest('[data-drag]')?.dataset.drag;
+      if (changed) { edPaint(); edInspector(); }
+      if (!kind || !row) {
+        if (row && !EDIT.playing) edSeek(Math.max(row.start, Math.min((ev.clientX - left) / EDIT.pps, row.start + row.len - 0.05)));
+        return;
+      }
+      ev.preventDefault();
+      const x0 = ev.clientX, d = row.b.duration_s;
+      const base = { off: +row.e.voice_offset_s || 0, sub: row.sub ? [...row.sub] : null };
+      const move = (e2) => {
+        const ds = (e2.clientX - x0) / EDIT.pps;
+        if (kind === 'voice') {
+          edSetDirty(id, 'voice_offset_s', +Math.min(Math.max(0, base.off + ds), 20).toFixed(2));
+        } else if (base.sub) {
+          let [s, e] = base.sub;
+          const lo = row.ti, hi = d - row.to;
+          if (kind === 'sub') { const len = e - s; s = Math.min(Math.max(lo, s + ds), hi - len); e = s + len; }
+          if (kind === 'sub-l') s = Math.min(Math.max(lo, s + ds), e - 0.3);
+          if (kind === 'sub-r') e = Math.max(Math.min(hi, e + ds), s + 0.3);
+          EDIT.dirty[id] = { ...(EDIT.dirty[id] || {}), subtitles: 'custom', sub_start_s: +s.toFixed(2), sub_end_s: +e.toFixed(2) };
+        }
+        edPaint();
+        edUpdateUI();
+      };
+      const up = () => {
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', up);
+        edInspector();
+      };
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', up);
+    }
+
+    function edInspector() {
+      const host = document.getElementById('edInsp');
+      if (!host) return;
+      const row = edRow(EDIT.sel);
+      if (!row) {
+        host.innerHTML = '<h3>Beat</h3><p class="hint">Select a beat on the timeline to trim it, move its line, set the voice and ambience levels, or time its subtitle.</p>';
+        return;
+      }
+      const b = row.b, e = row.e, id = b.beat_id;
+      const dirty = !!Object.keys(EDIT.dirty[id] || {}).length;
+      const head = `<h3>#${esc(b.order ?? '')} ${esc(b.speaker || (b.dialogue ? 'Dialogue' : 'Action'))}</h3>
+        <p class="hint">${esc((b.dialogue || b.action || '').slice(0, 220))}</p>`;
+      if (b.kind !== 'clip') {
+        host.innerHTML = head + `<p class="hint">${b.kind === 'still'
+          ? `No motion clip yet, so this beat shows its still for ${esc(b.duration_s)} s. Generate a clip in Motion to edit its sound and timing.`
+          : 'No still or clip yet; it is skipped in the cut.'}</p>${b.caption_in_still
+          ? '<p class="hint">This still has the line painted into the image, so no subtitle is added on top. Use "Regenerate without caption" in Review to get a clean still with exact subtitles.</p>'
+          : ''}`;
+        return;
+      }
+      const d = b.duration_s, soundLocked = !b.remixable || b.busy;
+      const hasVoice = row.voiceAt != null;
+      const digits = (step) => (step < 0.1 ? 2 : step < 1 ? 1 : 0);
+      const slider = (key, label, min, max, step, val, unit, disabled) => `
+        <div class="field"><label>${label} <span class="val" data-val="${key}">${(+val).toFixed(digits(step))}${unit}</span></label>
+          <input type="range" data-k="${key}" data-unit="${unit}" data-digits="${digits(step)}" min="${min}" max="${max}" step="${step}" value="${val}" ${disabled ? 'disabled' : ''} /></div>`;
+      let html = head + `<p class="hint">${esc(AUDIO_MODE_LABELS[b.mode] || 'Scene sound only')} · take ${d.toFixed(1)} s · plays ${row.len.toFixed(1)} s</p>`;
+      if (b.busy) html += '<p class="hint">This beat is generating. Edits unlock when it finishes.</p>';
+      else if (!b.remixable) html += '<p class="hint">This take was made before editing existed. Trims and subtitles apply; changing its sound needs a regenerate.</p>';
+      html += slider('trim_in_s', 'Trim start', 0, Math.max(0, d - 0.5).toFixed(1), 0.1, row.ti, ' s', b.busy);
+      html += slider('trim_out_s', 'Trim end', 0, Math.max(0, d - 0.5).toFixed(1), 0.1, row.to, ' s', b.busy);
+      if (hasVoice) {
+        if (b.mode === 'overlay') html += slider('voice_offset_s', 'Line starts at', 0, Math.max(0.5, d - 0.3).toFixed(1), 0.05, e.voice_offset_s || 0, ' s', soundLocked);
+        else html += '<p class="hint">Voice swap follows the actor\'s lips, so the line\'s timing is fixed.</p>';
+        html += slider('voice_gain_db', 'Voice level', -18, 12, 1, e.voice_gain_db || 0, ' dB', soundLocked);
+        html += slider('bed_gain_db', 'Ambience level', -30, 6, 1, e.bed_gain_db || 0, ' dB', soundLocked);
+        html += `<div class="field"><label>Ambience while the line plays</label>
+          <select data-k="duck" ${soundLocked ? 'disabled' : ''}>${Object.entries(DUCK_LABELS).map(([k, l]) =>
+            `<option value="${k}" ${(e.duck || 'medium') === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>`;
+        if (b.mode === 'swap') html += '<p class="hint">"Mute while the line plays" removes the faint original model voice under a voice swap.</p>';
+      } else {
+        html += '<p class="hint">No separate voice track on this beat; its sound is the clip\'s own, evened out.</p>';
+      }
+      if (b.dialogue) {
+        html += `<div class="field"><label>Subtitle</label><select data-k="subtitles" ${b.busy ? 'disabled' : ''}>${[['auto', 'Timed to the speech'], ['custom', 'Custom timing'], ['off', 'Hidden']].map(([k, l]) =>
+          `<option value="${k}" ${(e.subtitles || 'auto') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>`;
+        if (e.subtitles === 'custom' && row.sub) {
+          html += slider('sub_start_s', 'Subtitle in', row.ti.toFixed(1), (d - row.to).toFixed(1), 0.05, row.sub[0], ' s', b.busy);
+          html += slider('sub_end_s', 'Subtitle out', row.ti.toFixed(1), (d - row.to).toFixed(1), 0.05, row.sub[1], ' s', b.busy);
+        } else if (row.sub) {
+          html += `<p class="hint">Shows ${row.sub[0].toFixed(1)}–${row.sub[1].toFixed(1)} s into the take. Drag the bar on the timeline to customise.</p>`;
+        }
+      }
+      html += `
+        <div class="row" style="margin-top:0.6rem">
+          <button type="button" class="primary" id="edApply" ${dirty && !b.busy ? '' : 'disabled'}>Apply changes</button>
+          <button type="button" id="edRevert" ${dirty ? '' : 'disabled'}>Revert</button>
+          <button type="button" id="edReset" ${b.busy ? 'disabled' : ''}>Reset</button>
+        </div>
+        <button type="button" id="edPlayBeat" style="width:100%;margin-top:0.4rem">▶ Play this beat</button>
+        ${dirty ? '<p class="hint">The timeline shows your changes. Apply to hear them (re-mixes this beat locally in a second or two, no cost).</p>' : ''}`;
+      host.innerHTML = html;
+      host.querySelectorAll('input[type="range"][data-k]').forEach((inp) => {
+        inp.addEventListener('input', () => {
+          edSetDirty(id, inp.dataset.k, +(+inp.value).toFixed(2));
+          const lab = host.querySelector(`[data-val="${inp.dataset.k}"]`);
+          if (lab) lab.textContent = `${(+inp.value).toFixed(+inp.dataset.digits)}${inp.dataset.unit}`;
+          edPaint();
+          edUpdateUI();
+          const apply = document.getElementById('edApply');
+          if (apply && !b.busy) apply.disabled = false;
+          const revert = document.getElementById('edRevert');
+          if (revert) revert.disabled = false;
+        });
+      });
+      host.querySelectorAll('select[data-k]').forEach((sel) => {
+        sel.addEventListener('change', () => {
+          if (sel.dataset.k === 'subtitles' && sel.value === 'custom') {
+            const w = row.sub || [row.ti + 0.2, d - row.to - 0.2];
+            EDIT.dirty[id] = { ...(EDIT.dirty[id] || {}), subtitles: 'custom', sub_start_s: +w[0].toFixed(2), sub_end_s: +w[1].toFixed(2) };
+          } else {
+            edSetDirty(id, sel.dataset.k, sel.value);
+          }
+          edPaint();
+          edInspector();
+        });
+      });
+      const send = async (body, label) => {
+        setStatus(`${label}…`);
+        try {
+          await postJson(withPid('/api/prepro/motion/edit'), { beat_id: id, ...body }, 'PUT');
+          delete EDIT.dirty[id];
+          assetBust = Date.now();
+          const video = document.getElementById('edVideo');
+          if (video) delete video.dataset.src;
+          await edLoad();
+          edPaint();
+          edInspector();
+          edSeek(EDIT.t);
+          setStatus(`${label} done`);
+        } catch (err) { setStatus(String(err.message || err)); }
+      };
+      document.getElementById('edApply').onclick = () => send(EDIT.dirty[id] || {}, 'Re-mixing beat');
+      document.getElementById('edRevert').onclick = () => { delete EDIT.dirty[id]; edPaint(); edInspector(); edUpdateUI(); };
+      document.getElementById('edReset').onclick = () => {
+        if (confirm('Reset this beat to its default trim, voice timing, levels and subtitle?')) send({ reset: true }, 'Resetting beat');
+      };
+      document.getElementById('edPlayBeat').onclick = () => {
+        const r = edRow(id);
+        if (r) edPlay(r.start, r.start + r.len);
+      };
+    }
+
+    async function renderEdit() {
+      const host = document.getElementById('step-edit');
+      const seqs = DATA.sequences || [];
+      if (!EDIT.seq || !seqs.some((s) => s.id === EDIT.seq)) EDIT.seq = motionSequence || seqs[0]?.id || '';
+      if (!EDIT.seq) { host.innerHTML = '<h2>Edit</h2><p class="lead">No scenes yet.</p>'; return; }
+      edPause();
+      host.innerHTML = '<h2>Edit</h2><p class="lead">Loading timeline…</p>';
+      try { await edLoad(); } catch (err) { host.innerHTML = `<h2>Edit</h2><p class="lead">${esc(err.message || err)}</p>`; return; }
+      const seqOpts = seqs.map((s) => `<option value="${esc(s.id)}" ${s.id === EDIT.seq ? 'selected' : ''}>${esc(s.scene_heading || s.id)}</option>`).join('');
+      const missing = (EDIT.data.beats || []).filter((b) => b.kind === 'empty').length;
+      const stills = (EDIT.data.beats || []).filter((b) => b.kind === 'still').length;
+      host.innerHTML = `
+        <h2>Edit</h2>
+        <p class="lead">The scene on one timeline: picture, the character's voice, the scene's own ambience, and subtitles. Drag a line or a subtitle bar, or select a beat and adjust it on the right. Applying re-mixes that beat on this computer; editing never calls a paid service.</p>
+        <div class="field"><label>Scene</label><select id="edScene">${seqOpts}</select></div>
+        <div class="ed-wrap">
+          <div>
+            <div class="ed-viewer" id="edViewer">
+              <div class="ed-empty">Press play, or click the timeline to preview a moment</div>
+              <video id="edVideo" playsinline preload="auto" hidden></video>
+              <img id="edStill" alt="" hidden />
+              <div class="ed-sub" id="edSub" hidden></div>
+            </div>
+            <div class="ed-transport">
+              <button type="button" class="primary" id="edPlay">▶ Play scene</button>
+              <button type="button" id="edStart">⏮ Start</button>
+              <span class="ed-time" id="edTime"></span>
+              <label style="display:flex;align-items:center;gap:0.4rem;font-size:0.8rem">Zoom <input type="range" id="edZoom" min="20" max="220" value="${EDIT.pps}" /></label>
+            </div>
+            <div class="ed-timeline">
+              <div class="ed-labels"><div class="ruler"></div><div>Picture</div><div>Dialogue</div><div>Ambience</div><div>Subtitles</div></div>
+              <div class="ed-tracks" id="edTracks"></div>
+            </div>
+            <p class="hint" style="font-size:0.78rem;color:var(--muted)">${[
+              stills ? `${stills} beat${stills === 1 ? '' : 's'} without a clip show${stills === 1 ? 's' : ''} its still.` : '',
+              missing ? `${missing} beat${missing === 1 ? ' has' : 's have'} no still yet and ${missing === 1 ? 'is' : 'are'} skipped.` : '',
+              'Space plays and pauses.',
+            ].filter(Boolean).join(' ')}</p>
+          </div>
+          <div class="ed-insp" id="edInsp"></div>
+        </div>
+        <div class="row" style="margin-top:1rem">
+          <button type="button" id="edBack">← Motion</button>
+          <button type="button" id="edBuild">Build scene cut</button>
+          <button type="button" class="primary" id="edNext">Next: Assemble →</button>
+        </div>
+        <div id="edCut"></div>`;
+      document.getElementById('edScene').onchange = (ev) => {
+        EDIT.seq = ev.target.value; EDIT.sel = null; EDIT.dirty = {}; EDIT.t = 0;
+        renderEdit();
+      };
+      document.getElementById('edPlay').onclick = () => (EDIT.playing ? edPause() : edPlay());
+      document.getElementById('edStart').onclick = () => { edPause(); edSeek(0); };
+      document.getElementById('edZoom').oninput = (ev) => { EDIT.pps = +ev.target.value; edPaint(); edUpdateUI(); };
+      document.getElementById('edTracks').addEventListener('pointerdown', edPointerDown);
+      document.getElementById('edBack').onclick = () => setStep('motion');
+      document.getElementById('edNext').onclick = () => setStep('assemble');
+      document.getElementById('edBuild').onclick = async () => {
+        if (Object.keys(EDIT.dirty).length && !confirm('Some beats have changes you have not applied. Build the cut without them?')) return;
+        setStatus('Building scene cut…');
+        try {
+          const out = await postJson(withPid('/api/prepro/assemble'), { sequence_id: EDIT.seq, mode: 'motion', subtitles: EDIT.data.subtitles !== false });
+          assetBust = Date.now();
+          document.getElementById('edCut').innerHTML = `<p class="lead">Scene cut · ${esc(out.clips)} clips + ${esc(out.stills)} stills</p><video controls src="${esc(out.url + '&t=' + assetBust)}" style="width:100%;max-width:960px"></video>`;
+          setStatus('Scene cut ready');
+        } catch (err) { setStatus(String(err.message || err)); }
+      };
+      if (!EDIT.keys) {
+        EDIT.keys = true;
+        document.addEventListener('keydown', (ev) => {
+          if (STEP !== 'edit' || ev.code !== 'Space' || /INPUT|SELECT|TEXTAREA|BUTTON/.test(ev.target.tagName)) return;
+          ev.preventDefault();
+          if (EDIT.playing) edPause(); else edPlay();
+        });
+      }
+      edPaint();
+      edInspector();
+      edSeek(Math.min(EDIT.t, EDIT.total));
+    }
+
+    function renderStep(id) {
+      ({
+        script: renderScript,
+        scenes: renderScenes,
+        cast: renderCast,
+        look: renderLook,
+        wardrobe: renderWardrobe,
+        generate: renderGenerate,
+        review: renderReview,
+        motion: renderMotion,
+        edit: renderEdit,
+        assemble: renderAssemble,
+      }[id] || renderScript)();
+    }
+    function renderAll() {
+      renderStep(STEP);
+    }
+
+    async function boot() {
+      renderNav();
+      const pid = projectId();
+      document.getElementById('editLink').href = pid ? `/edit?p=${encodeURIComponent(pid)}` : '/edit';
+      document.getElementById('feedbackLink').href = pid ? `/feedback?p=${encodeURIComponent(pid)}` : '/feedback';
+      try {
+        if (!pid) {
+          DATA = { characters: [], sequences: [], shots: [], look_moods: [] };
+          setStatus('Start by uploading a PDF script');
+        } else {
+          DATA = await fetchJson(withPid('/api/prepro'));
+          if (!(DATA.shots || []).length) {
+            try {
+              DATA = await postJson(withPid('/api/prepro/compute'));
+            } catch (_) { /* no draft yet */ }
+          }
+          setProjectTitle(DATA.project_title || pid);
+          setStatus(`Loaded · ${totalShots()} shots · ${(DATA.sequences || []).length} scenes`);
+        }
+      } catch (err) {
+        DATA = { characters: [], sequences: [], shots: [] };
+        setStatus(String(err.message || err));
+      }
+      const step = new URLSearchParams(location.search).get('step') || 'script';
+      setStep(STEPS.some((s) => s.id === step) ? step : 'script');
+
+      document.getElementById('slideshowPrev')?.addEventListener('click', () => {
+        if (!slideshow?.slides?.length) return;
+        slideshow.index = (slideshow.index - 1 + slideshow.slides.length) % slideshow.slides.length;
+        paintSlideshow();
+      });
+      document.getElementById('slideshowNext')?.addEventListener('click', () => {
+        if (!slideshow?.slides?.length) return;
+        slideshow.index = (slideshow.index + 1) % slideshow.slides.length;
+        paintSlideshow();
+      });
+      document.getElementById('slideshowClose')?.addEventListener('click', () => closeSlideshow());
+      document.getElementById('slideshowAssemble')?.addEventListener('click', async () => {
+        if (!slideshow?.seqId) return;
+        const seqId = slideshow.seqId;
+        const result = await assembleSequenceVideo(seqId);
+        if (result?.url) {
+          closeSlideshow();
+          reviewOpenId = seqId;
+          setStatus('Scene video ready');
+          if (STEP === 'review') renderReview();
+          const card = document.querySelector(`#step-review .beat-scene[data-seq="${CSS.escape(seqId)}"]`);
+          const wrap = card?.querySelector('.review-scene-video');
+          if (wrap) {
+            wrap.innerHTML = `
+              <p class="lead" style="margin:0.85rem 0 0.35rem">Scene cut</p>
+              <video controls src="${esc(result.url)}"></video>`;
+          }
+        }
+      });
+      document.getElementById('slideshowOverlay')?.addEventListener('click', (ev) => {
+        if (ev.target === ev.currentTarget) closeSlideshow();
+      });
+      window.addEventListener('keydown', (ev) => {
+        if (!slideshow) return;
+        if (ev.key === 'Escape') closeSlideshow();
+        if (ev.key === 'ArrowRight') document.getElementById('slideshowNext')?.click();
+        if (ev.key === 'ArrowLeft') document.getElementById('slideshowPrev')?.click();
+      });
+    }
+    boot();
+  </script>
+</body>
+</html>

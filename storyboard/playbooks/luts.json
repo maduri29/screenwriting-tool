@@ -1,0 +1,77 @@
+{
+  "default_id": "none",
+  "luts": [
+    {
+      "id": "none",
+      "name": "None (camera native)",
+      "description": "No grade — leave still colors as generated",
+      "style_templates": [],
+      "contrast": 1.0,
+      "saturation": 1.0,
+      "brightness": 1.0,
+      "rgb_gain": [1.0, 1.0, 1.0],
+      "rgb_lift": [0, 0, 0],
+      "warmth": 0.0
+    },
+    {
+      "id": "warm_96",
+      "name": "96 — warm nostalgia",
+      "description": "Amber lift, soft contrast, mild warmth",
+      "style_templates": ["96"],
+      "contrast": 1.04,
+      "saturation": 1.08,
+      "brightness": 1.02,
+      "rgb_gain": [1.08, 1.0, 0.92],
+      "rgb_lift": [8, 4, 0],
+      "warmth": 0.12
+    },
+    {
+      "id": "murari_rich",
+      "name": "Murari — rich night drama",
+      "description": "Saturated reds, deeper shadows, ancestral-home mood",
+      "style_templates": ["murari"],
+      "contrast": 1.12,
+      "saturation": 1.18,
+      "brightness": 0.96,
+      "rgb_gain": [1.1, 0.95, 0.9],
+      "rgb_lift": [4, 0, 0],
+      "warmth": 0.08
+    },
+    {
+      "id": "rockstar_cool",
+      "name": "Rockstar — cool desat",
+      "description": "Cool desaturation with red accent bias",
+      "style_templates": ["rockstar"],
+      "contrast": 1.1,
+      "saturation": 0.82,
+      "brightness": 0.98,
+      "rgb_gain": [1.05, 0.98, 1.12],
+      "rgb_lift": [0, 0, 6],
+      "warmth": -0.1
+    },
+    {
+      "id": "teal_orange",
+      "name": "Teal & orange",
+      "description": "Commercial cinema split-tone grade",
+      "style_templates": [],
+      "contrast": 1.08,
+      "saturation": 1.12,
+      "brightness": 1.0,
+      "rgb_gain": [1.12, 1.0, 0.88],
+      "rgb_lift": [0, 4, 10],
+      "warmth": 0.05
+    },
+    {
+      "id": "bleach",
+      "name": "Bleach bypass",
+      "description": "High contrast, low saturation silver-retention look",
+      "style_templates": [],
+      "contrast": 1.22,
+      "saturation": 0.55,
+      "brightness": 1.0,
+      "rgb_gain": [1.0, 1.0, 1.0],
+      "rgb_lift": [0, 0, 0],
+      "warmth": 0.0
+    }
+  ]
+}

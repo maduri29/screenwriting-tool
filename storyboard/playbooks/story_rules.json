@@ -1,0 +1,15 @@
+{
+  "_comment": "Screenplay-specific rules belong in the project's story pack (<data dir>/<project>/story_pack/, generated from the script, hand edits on top), never here.",
+  "action_mention_characters": [],
+  "solo_drive_home_driver": "",
+  "name_gender_hints": {
+    "female": [],
+    "male": []
+  },
+  "street_keywords": [],
+  "costume_text": {},
+  "day_arcs": [],
+  "location_remaps": [],
+  "likeness_library_projects": [],
+  "private_terms": []
+}

@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>System &amp; API reference · ScriptBox</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&amp;family=Outfit:wght@300;400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="docs.css?v=2" />
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="ARCHITECTURE.html"><span class="mark">SB</span>ScriptBox docs</a>
+  <nav><a href="/landing" data-home>Homepage</a><a href="ARCHITECTURE.html">Architecture</a><a href="CODE_MAP.html" class="active" aria-current="page">System &amp; API</a><a href="DEPLOYMENT.html">Run &amp; deploy</a></nav>
+</header>
+<main>
+  <div class="hero">
+    <p class="eyebrow">System &amp; API reference</p>
+    <h1>Subsystems, HTTP API, and stack</h1>
+    <p class="lead">This page is for engineers extending ScriptBox. Filmmakers should start on the <a href="/landing" data-home>homepage</a>. Here: how the application is layered, what each subsystem owns, which HTTP endpoints exist, and which technologies it depends on. For the design rationale see <a href="./ARCHITECTURE.html">Architecture</a>; for setup and hosting see <a href="./DEPLOYMENT.html">Run &amp; deploy</a>.</p>
+  </div>
+  <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#1--layers-at-a-glance">01 · Layers at a glance</a></li><li><a href="#2--subsystems">02 · Subsystems</a></li><li><a href="#3--playbooks--rules-as-data">03 · Playbooks — rules as data</a></li><li><a href="#4--http-api-catalog">04 · HTTP API catalog</a></li><li><a href="#5--testing">05 · Testing</a></li><li><a href="#6--technology-stack">06 · Technology stack</a></li></ol></nav>
+  <article>
+<section id="1--layers-at-a-glance"><h2><span class="num">01</span>Layers at a glance</h2>
+<figure class="diagram">
+<svg viewBox="0 0 920 426" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="ScriptBox application layers">
+  <defs>
+    <marker id="cm-arr-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 2 1.5 L 8 5 L 2 8.5" fill="none" stroke="#9aa1ad" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="cm-arr-o" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 2 1.5 L 8 5 L 2 8.5" fill="none" stroke="#d4551f" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="cm-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 2 1.5 L 8 5 L 2 8.5" fill="none" stroke="#0b5f63" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+  <style>
+    .cm-head { font: 600 15px "Outfit", system-ui, sans-serif; fill: #14161a; }
+    .cm-grp  { font: 500 10.5px "Outfit", system-ui, sans-serif; fill: #6b7380; letter-spacing: 0.02em; }
+    .cm-node { font: 500 12.5px "Outfit", system-ui, sans-serif; fill: #14161a; }
+    .cm-sub  { font: 400 10.5px "Outfit", system-ui, sans-serif; fill: #66707f; }
+    .cm-edge { font: 500 10.5px "Outfit", system-ui, sans-serif; fill: #66707f; }
+  </style>
+
+  <text x="14" y="24" class="cm-head">Four layers: vanilla browser UI, FastAPI server, Python engines, and local files</text>
+
+  <!-- Tier 1: Browser -->
+  <rect x="14" y="44" width="892" height="72" rx="10" fill="#faf9f6" stroke="#e6e4de"/>
+  <text x="28" y="63" class="cm-grp">Browser · vanilla HTML / CSS / JS (no build step)</text>
+
+  <rect x="28" y="72" width="160" height="32" rx="6" fill="#f4f3ef" stroke="#d9d6cc"/>
+  <text x="108" y="92" text-anchor="middle" class="cm-node">Project library</text>
+
+  <rect x="204" y="72" width="160" height="32" rx="6" fill="#f4f3ef" stroke="#d9d6cc"/>
+  <text x="284" y="92" text-anchor="middle" class="cm-node">Script editor</text>
+
+  <rect x="380" y="72" width="176" height="32" rx="6" fill="#f4f3ef" stroke="#d9d6cc"/>
+  <text x="468" y="92" text-anchor="middle" class="cm-node">Storyboard studio</text>
+
+  <rect x="572" y="72" width="164" height="32" rx="6" fill="#f4f3ef" stroke="#d9d6cc"/>
+  <text x="654" y="92" text-anchor="middle" class="cm-node">Review board</text>
+
+  <rect x="752" y="72" width="140" height="32" rx="6" fill="#f4f3ef" stroke="#d9d6cc"/>
+  <text x="822" y="92" text-anchor="middle" class="cm-node">Homepage &amp; docs</text>
+
+  <!-- Connector 1 -> 2 -->
+  <path d="M 460 116 L 460 144" fill="none" stroke="#9aa1ad" stroke-width="1.4" stroke-dasharray="2.5 3" marker-end="url(#cm-arr-g)"/>
+  <text x="472" y="134" class="cm-edge">fetch JSON / multipart</text>
+
+  <!-- Tier 2: HTTP server -->
+  <rect x="14" y="148" width="892" height="72" rx="10" fill="#faf9f6" stroke="#e6e4de"/>
+  <text x="28" y="167" class="cm-grp">HTTP server · single-worker FastAPI process</text>
+
+  <rect x="28" y="176" width="186" height="32" rx="6" fill="#e8f4f4" stroke="#8ec2c4"/>
+  <text x="121" y="196" text-anchor="middle" class="cm-node">Basic auth gate (hosted)</text>
+
+  <rect x="230" y="176" width="206" height="32" rx="6" fill="#f4f3ef" stroke="#d9d6cc"/>
+  <text x="333" y="196" text-anchor="middle" class="cm-node">Writing API</text>
+
+  <rect x="452" y="176" width="210" height="32" rx="6" fill="#f4f3ef" stroke="#d9d6cc"/>
+  <text x="557" y="196" text-anchor="middle" class="cm-node">Storyboard API</text>
+
+  <rect x="678" y="176" width="214" height="32" rx="6" fill="#f4f3ef" stroke="#d9d6cc"/>
+  <text x="785" y="196" text-anchor="middle" class="cm-node">Voice, motion &amp; feedback API</text>
+
+  <!-- Connector 2 -> 3 -->
+  <path d="M 333 220 L 333 248" fill="none" stroke="#9aa1ad" stroke-width="1.4" stroke-dasharray="2.5 3" marker-end="url(#cm-arr-g)"/>
+  <path d="M 557 220 L 557 248" fill="none" stroke="#9aa1ad" stroke-width="1.4" stroke-dasharray="2.5 3" marker-end="url(#cm-arr-g)"/>
+  <path d="M 785 220 L 785 248" fill="none" stroke="#9aa1ad" stroke-width="1.4" stroke-dasharray="2.5 3" marker-end="url(#cm-arr-g)"/>
+
+  <!-- Tier 3: Domain engines -->
+  <rect x="14" y="252" width="892" height="76" rx="10" fill="#faf9f6" stroke="#e6e4de"/>
+  <text x="28" y="271" class="cm-grp">Python domain engines &amp; playbooks</text>
+
+  <rect x="28" y="280" width="254" height="36" rx="6" fill="#f4f3ef" stroke="#d9d6cc"/>
+  <text x="155" y="296" text-anchor="middle" class="cm-node">Writing engine</text>
+  <text x="155" y="310" text-anchor="middle" class="cm-sub">PDF import · review · drafts · PDF export</text>
+
+  <rect x="298" y="280" width="356" height="36" rx="6" fill="#f4f3ef" stroke="#d9d6cc"/>
+  <text x="476" y="296" text-anchor="middle" class="cm-node">Storyboard &amp; video engine</text>
+  <text x="476" y="310" text-anchor="middle" class="cm-sub">analysis · breakdown · beat plan · verify · audit · motion</text>
+
+  <rect x="670" y="280" width="222" height="36" rx="6" fill="#ffffff" stroke="#d0d4dc" stroke-dasharray="4 3"/>
+  <text x="781" y="296" text-anchor="middle" class="cm-node">Shared playbooks</text>
+  <text x="781" y="310" text-anchor="middle" class="cm-sub">generic JSON rules as data</text>
+
+  <!-- Connectors 3 -> 4 -->
+  <path d="M 230 328 L 230 356" fill="none" stroke="#0b5f63" stroke-width="1.4" stroke-dasharray="2.5 3" marker-end="url(#cm-arr-t)"/>
+  <text x="242" y="346" class="cm-edge" style="fill:#0b5f63">atomic JSON &amp; media</text>
+
+  <path d="M 620 328 L 620 356" fill="none" stroke="#d4551f" stroke-width="1.4" stroke-dasharray="2.5 3" marker-end="url(#cm-arr-o)"/>
+  <text x="632" y="346" class="cm-edge" style="fill:#c44d1a">key-gated HTTPS</text>
+
+  <!-- Tier 4: Disk & External APIs -->
+  <rect x="14" y="360" width="432" height="54" rx="8" fill="#e8f4f4" stroke="#0b5f63"/>
+  <text x="230" y="382" text-anchor="middle" class="cm-node">Local filesystem (default drafts dir or $SCRIPTBOX_DATA_DIR)</text>
+  <text x="230" y="399" text-anchor="middle" class="cm-sub">drafts · versions · project bundles · stills · receipts · audit ledger</text>
+
+  <rect x="464" y="360" width="442" height="54" rx="8" fill="#fdece3" stroke="#e4a183"/>
+  <text x="685" y="382" text-anchor="middle" class="cm-node">Optional external services (env keys only)</text>
+  <text x="685" y="399" text-anchor="middle" class="cm-sub">OpenAI · xAI · Pollinations · ElevenLabs · Seedance · Google CSE · yt-dlp</text>
+</svg>
+</figure>
+<p>Every layer is plain Python and JSON: no database, no external broker, and no frontend build step. Project state lives directly on disk.</p>
+</section>
+
+<section id="2--subsystems"><h2><span class="num">02</span>Subsystems</h2>
+<p>The repository is organized by domain rather than by framework boilerplate. Private project data, local scripts, credentials, screenplays, and generated media are always excluded from git.</p>
+<div class="table-wrap"><table><thead><tr><th>Area</th><th>Responsibilities</th></tr></thead><tbody><tr><td><strong>HTTP entry &amp; security gate</strong></td><td>Loads local environment config before imports, enforces HTTP Basic auth when hosted, adds security headers, serves browser pages and allowlisted HTML guides, and mounts API routers at <code>/</code> and <code>/screenplay</code>.</td></tr><tr><td><strong>Writing subsystem</strong></td><td>Deterministic PDF geometry parsing into typed screenplay elements, optional Check-import element-type suggestions, versioned draft storage (up to 50 snapshots per project), and ReportLab A4 screenplay PDF export with bundled Courier Prime fonts.</td></tr><tr><td><strong>Story analysis &amp; breakdown</strong></td><td>Whole-script story bible, timeline, scene staging, shot plan, and consistency review; deterministic project breakdown into beats, camera plans, continuity locks, base prompts, verification checklists, and production shoot boards.</td></tr><tr><td><strong>Wardrobe &amp; movie look</strong></td><td>Global wardrobe catalog with <code>CONTINUED</code> scene inheritance, optional LLM wardrobe extraction, garment plates and virtual try-ons, YouTube look-frame extraction converted to text lighting/grade notes, and SSRF-guarded cast likeness search.</td></tr><tr><td><strong>Beat planning, generation &amp; verification</strong></td><td>Schema-validated per-beat semantic planner (cached by context hash), structured prompt compiler with labeled reference roles, multi-provider image fallback chain, vision verification with per-criterion receipts, bounded repair, atomic checkpoints, and append-only cost auditing.</td></tr><tr><td><strong>Human review &amp; campaigns</strong></td><td>Scene-by-scene review board, defect tagging and repair brief export, second-pass review checkpoints, best-available collection exports, and frozen replacement campaigns.</td></tr><tr><td><strong>Voice &amp; motion</strong></td><td>Consent-gated ElevenLabs voice cloning/design/TTS, masked subtitle clean-plate removal, Seedance 2.5 image-to-video rendering in a persistent background worker with hard spend caps, and ffmpeg animatic/motion assembly with loudness normalization.</td></tr><tr><td><strong>Browser UI</strong></td><td>Five standalone vanilla HTML/CSS/JS views (project library, script editor, 8-step storyboard studio, review board, and overview homepage) sharing one design-token stylesheet.</td></tr></tbody></table></div>
+</section>
+
+<section id="3--playbooks--rules-as-data"><h2><span class="num">03</span>Playbooks — rules as data</h2>
+<p>Tunable cinematography, continuity, and policy rules live as JSON playbooks read at runtime. Updating a playbook changes pipeline behavior without editing Python code, and every active playbook hash is recorded inside each generation receipt. Committed playbooks remain story-agnostic; per-project story packs overlay generated and hand-edited rules locally.</p>
+<div class="table-wrap"><table><thead><tr><th>Playbook group</th><th>What it controls</th></tr></thead><tbody><tr><td><strong>Generation policy &amp; prompts</strong></td><td>Core rules (beat scope, identity, continuity, physics, framing, text), prompt section order, brief schema, lighting by time of day, and semantic planner instructions.</td></tr><tr><td><strong>Cinematography &amp; staging</strong></td><td>Shot sizes and glossary, camera angles, movements, coverage rules, default focal lengths by space, declarative blocking templates, and micro-atmosphere beat filtering.</td></tr><tr><td><strong>Continuity &amp; aesthetics</strong></td><td>Anatomy/posture/prop physics triggers, binding spatial locks, location alias normalization, aesthetic clause packs by space/time, film style templates, color LUT presets, and production clustering.</td></tr><tr><td><strong>Motion &amp; story analysis</strong></td><td>Video motion prompt rules, audio routing heuristics, and generic story-analysis vocabulary.</td></tr><tr><td><strong>Per-project overlays (local only)</strong></td><td>Generated and hand-editable story rules and per-scene plans kept inside each project's gitignored folder.</td></tr></tbody></table></div>
+</section>
+
+<section id="4--http-api-catalog"><h2><span class="num">04</span>HTTP API catalog</h2>
+<p>All endpoints are mounted at <code>/</code> and again under <code>/screenplay/…</code> for embedding. Storyboard endpoints accept <code>project_id</code> as a query parameter.</p>
+<h3 id="pages-and-health">Pages and health</h3>
+<div class="table-wrap"><table><thead><tr><th>Method</th><th>Path</th><th>Purpose</th></tr></thead><tbody><tr><td>GET</td><td><code>/</code></td><td>Project library</td></tr><tr><td>GET</td><td><code>/edit?p=&lt;id&gt;</code></td><td>Screenplay editor</td></tr><tr><td>GET</td><td><code>/prepro?p=&lt;id&gt;</code></td><td>8-step storyboard &amp; video studio</td></tr><tr><td>GET</td><td><code>/feedback?p=&lt;id&gt;</code></td><td>Human review board &amp; repair brief export</td></tr><tr><td>GET</td><td><code>/landing</code></td><td>Homepage for filmmakers &amp; engineers</td></tr><tr><td>GET</td><td><code>/guides/{name}</code></td><td>Allowlisted HTML documentation pages</td></tr><tr><td>GET</td><td><code>/healthz</code></td><td>Liveness probe (unauthenticated)</td></tr></tbody></table></div>
+<h3 id="writing-api">Writing API</h3>
+<div class="table-wrap"><table><thead><tr><th>Method</th><th>Path</th><th>Purpose</th></tr></thead><tbody><tr><td>POST</td><td><code>/api/import-pdf</code></td><td>Parse an uploaded PDF into beats (≤ 35 MB)</td></tr><tr><td>GET</td><td><code>/api/drafts</code></td><td>List projects</td></tr><tr><td>GET / POST / DELETE</td><td><code>/api/draft</code></td><td>Read, autosave, or delete a draft</td></tr><tr><td>POST / GET</td><td><code>/api/draft/version</code>, <code>/api/draft/versions</code></td><td>Save or list named snapshots</td></tr><tr><td>POST</td><td><code>/api/draft/restore-version</code></td><td>Restore a snapshot into the active draft</td></tr><tr><td>POST</td><td><code>/api/draft/import-review</code>, <code>/api/draft/import-review/apply</code></td><td>Suggest or apply element-type repairs without rewriting text</td></tr><tr><td>POST</td><td><code>/api/export-pdf</code></td><td>Render a formatted screenplay PDF</td></tr></tbody></table></div>
+<h3 id="storyboard-api">Storyboard, review, voice &amp; motion API</h3>
+<div class="table-wrap"><table><thead><tr><th>Area</th><th>Endpoints</th></tr></thead><tbody><tr><td>Project</td><td><code>GET /api/prepro</code>, <code>POST /api/prepro/compute</code>, <code>POST /api/prepro/bootstrap</code> (upload PDF + compute)</td></tr><tr><td>Scenes &amp; beats</td><td><code>PUT /api/prepro/sequence</code></td></tr><tr><td>Cast</td><td><code>POST/PUT/DELETE /api/prepro/character</code>, <code>POST/DELETE /api/prepro/character/likeness</code>, <code>POST /api/prepro/character/likeness/search</code>, <code>POST /api/prepro/character/likeness/from-search</code></td></tr><tr><td>Look</td><td><code>POST /api/prepro/look/extract</code>, <code>POST /api/prepro/look/extract-more</code>, <code>GET /api/prepro/look/session/{id}/frame/{index}</code>, <code>POST /api/prepro/look/apply-selection</code>, <code>POST /api/prepro/look/confirm</code>, <code>POST /api/prepro/look/upload</code></td></tr><tr><td>Wardrobe</td><td><code>GET /api/prepro/wardrobe</code>, <code>POST /api/prepro/wardrobe/analyze</code>, <code>PUT /api/prepro/wardrobe/assignment</code>, <code>POST /api/prepro/wardrobe/item/generate</code>, <code>POST /api/prepro/wardrobe/item/upload</code>, <code>POST /api/prepro/wardrobe/try-on</code></td></tr><tr><td>Generate</td><td><code>POST /api/prepro/generate</code> (called once per beat)</td></tr><tr><td>Audit &amp; review</td><td><code>POST /api/prepro/audit/start</code>, <code>GET /api/prepro/audit</code>, <code>POST /api/prepro/audit/finish</code>, <code>GET /api/prepro/story-review</code></td></tr><tr><td>Video &amp; assets</td><td><code>POST /api/prepro/assemble</code>, <code>GET /api/prepro/asset</code></td></tr><tr><td>Feedback</td><td><code>GET /api/prepro/feedback</code>, <code>PUT /api/prepro/feedback/beat</code>, <code>POST /api/prepro/feedback/mark-ok</code>, <code>GET /api/prepro/feedback/thumb</code>, <code>POST /api/prepro/feedback/export</code></td></tr><tr><td>Voices &amp; Motion</td><td><code>GET /api/prepro/voice/config</code>, <code>GET /api/prepro/voice/stock</code>, <code>POST/DELETE /api/prepro/character/voice/sample</code>, <code>POST/DELETE /api/prepro/character/voice</code>, <code>POST /api/prepro/character/voice/preview</code>, <code>GET /api/prepro/motion</code>, <code>POST /api/prepro/motion/estimate</code>, <code>POST /api/prepro/motion/start</code>, <code>GET /api/prepro/motion/job</code>, <code>POST /api/prepro/motion/cancel</code>, <code>GET /api/prepro/motion/timeline</code>, <code>PUT /api/prepro/motion/edit</code>, <code>POST /api/prepro/motion/approve</code></td></tr><tr><td>External board sync</td><td><code>POST /api/prepro/sync-codex</code></td></tr></tbody></table></div>
+</section>
+
+<section id="5--testing"><h2><span class="num">05</span>Testing</h2>
+<p>Run the full test suite offline with <code>python -m unittest discover -s tests</code> — <strong>379 tests</strong> with zero network access (providers are patched with fakes and tests load a fictional demo fixture rather than private user projects).</p>
+<div class="table-wrap"><table><thead><tr><th>Coverage area</th><th>What is verified</th></tr></thead><tbody><tr><td><strong>Writing &amp; import</strong></td><td>Short and multi-page PDF geometry parsing, dialogue/parenthetical preservation, Check-import element-type fixes</td></tr><tr><td><strong>Story analysis &amp; breakdown</strong></td><td>Heuristic and LLM bible, timeline, staging, cue-anchored moves, beat splitting, story-pack overlays, day arcs, location remaps</td></tr><tr><td><strong>Prompt compiler &amp; beat planner</strong></td><td>Pronoun/addressee resolution, active cast, performance/silence rules, physics locks, surface-finish rules, JSON schema validation and caching</td></tr><tr><td><strong>Generation, repair &amp; audit</strong></td><td>Provider fallback chain, reference priority, vision verifier inputs, bounded repair, orphan recovery, aspect-ratio checks, append-only cost pricing</td></tr><tr><td><strong>Review &amp; campaigns</strong></td><td>Human feedback board, repair brief export, second-pass checkpoints, best-available selection, frozen replacement cohorts</td></tr><tr><td><strong>Voices, motion &amp; security</strong></td><td>Consent-gated voice cloning, clean plates, Seedance audio routing, spend caps, job recovery, SSRF-guarded cast image search</td></tr></tbody></table></div>
+</section>
+
+<section id="6--technology-stack"><h2><span class="num">06</span>Technology stack</h2>
+<h3 id="61-python-packages">6.1 Python packages</h3>
+<div class="table-wrap"><table><thead><tr><th>Package</th><th>Min version</th><th>License</th><th>Used for</th></tr></thead><tbody><tr><td>FastAPI</td><td>0.115</td><td>MIT</td><td>HTTP API, routing, request validation</td></tr><tr><td>Uvicorn</td><td>0.32</td><td>BSD-3-Clause</td><td>ASGI server; auto-reload in local development</td></tr><tr><td>Starlette (via FastAPI)</td><td>—</td><td>BSD-3-Clause</td><td>Middleware, static responses</td></tr><tr><td>Pydantic</td><td>2.0</td><td>MIT</td><td>Request bodies and export models</td></tr><tr><td>python-multipart</td><td>0.0.9</td><td>Apache-2.0</td><td>PDF, image, and audio uploads</td></tr><tr><td>pypdf</td><td>5.0</td><td>BSD-3-Clause</td><td>Screenplay PDF parsing</td></tr><tr><td>ReportLab</td><td>4.2</td><td>BSD-style</td><td>Screenplay PDF export</td></tr><tr><td>Pillow</td><td>10.0</td><td>MIT-CMU (HPND)</td><td>Image checks, LUTs, caption frames, format normalization</td></tr><tr><td>python-dotenv</td><td>1.0</td><td>BSD-3-Clause</td><td>Loading local environment config</td></tr><tr><td>openai</td><td>2.0</td><td>Apache-2.0</td><td>OpenAI images/chat/vision, and xAI Grok endpoint</td></tr><tr><td>yt-dlp</td><td>2024.8</td><td>Unlicense</td><td>Resolving YouTube streams for look references</td></tr></tbody></table></div>
+<h3 id="62-system-tools--frontend">6.2 System tools &amp; frontend</h3>
+<div class="table-wrap"><table><thead><tr><th>Item</th><th>Detail</th></tr></thead><tbody><tr><td>Python</td><td>3.10+ (Docker uses 3.12; local dev tested on 3.14)</td></tr><tr><td>ffmpeg / ffprobe</td><td>MP4 assembly, audio mixing, voice validation, YouTube frame capture</td></tr><tr><td>Frontend</td><td>Vanilla HTML, CSS, and JavaScript — no framework, no bundler, no CDN JavaScript</td></tr><tr><td>Fonts</td><td>Cormorant Garamond, Outfit, JetBrains Mono (Google Fonts); Courier Prime bundled for PDF export</td></tr><tr><td>Storage</td><td>Local filesystem (atomic JSON and media files, no database)</td></tr></tbody></table></div>
+<h3 id="63-optional-external-services">6.3 Optional external services (key-gated)</h3>
+<div class="table-wrap"><table><thead><tr><th>Service</th><th>Env vars</th><th>Used for</th></tr></thead><tbody><tr><td>OpenAI Images / Chat / Vision</td><td><code>OPENAI_API_KEY</code></td><td>Stills, repairs, try-ons, beat planning, story analysis, vision verification</td></tr><tr><td>xAI Grok Imagine</td><td><code>XAI_API_KEY</code></td><td>Secondary image provider</td></tr><tr><td>Pollinations</td><td>none</td><td>Free text-to-image fallback</td></tr><tr><td>Google Programmable Search</td><td><code>GOOGLE_CSE_API_KEY</code>, <code>GOOGLE_CSE_CX</code></td><td>Cast likeness search</td></tr><tr><td>ElevenLabs</td><td><code>ELEVENLABS_API_KEY</code></td><td>Consented character voices (clone, design, TTS, voice changer)</td></tr><tr><td>BytePlus ModelArk (Seedance 2.5)</td><td><code>ARK_API_KEY</code></td><td>Image-to-video motion clips</td></tr><tr><td>YouTube</td><td>none</td><td>Movie-look frame capture via yt-dlp</td></tr></tbody></table></div>
+</section>
+  </article>
+</main>
+<footer class="foot">ScriptBox · <a href="../README.md">README</a> · <a href="ARCHITECTURE.html">Architecture</a> · <a href="CODE_MAP.html">System &amp; API</a> · <a href="DEPLOYMENT.html">Run &amp; deploy</a></footer>
+<script>
+  if (location.protocol === "file:") {
+    document.querySelectorAll("[data-home]").forEach((a) => a.setAttribute("href", "../static/landing.html"));
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,324 @@
+{
+  "anatomy": [
+    {
+      "id": "two_hands",
+      "rule": "Each human has exactly two hands / two arms unless script says otherwise",
+      "prompt_clause": "anatomically correct: two hands, two arms, no extra limbs"
+    }
+  ],
+  "expression_default": {
+    "id": "beat_motivated_expression",
+    "rule": "Facial expression follows this beat's action/dialogue/emotion — never copy likeness-photo expression and never default to a fixed serious/model face",
+    "prompt_clause": "EXPRESSION LOCK: match the emotion of THIS beat's action and dialogue (warmth, laughter, curiosity, flirtation, tension, sadness, etc.) — NEVER copy the likeness-photo expression or runway/model stare; NEVER default to a blank serious closed-mouth look; if the beat is playful/romantic/happy, show a natural soft smile or lively eyes; if tense, show tension; vary expression every beat"
+  },
+  "expression_keywords": [
+    {
+      "id": "warm_joy",
+      "keywords": [
+        "laugh",
+        "laughter",
+        "smiles",
+        "smiling",
+        "grin",
+        "giggle",
+        "date",
+        "romantic",
+        "flirt",
+        "tease",
+        "playful",
+        "fun",
+        "joy",
+        "happy",
+        "delight"
+      ],
+      "prompt_clause": "EXPRESSION: warm, alive, beat-true — soft natural smile or open laugh/eyes lit with delight; romantic/playful energy; NOT a serious model stare",
+      "conflicts_with": [
+        "preoccupied_exit",
+        "firm_cutoff",
+        "forced_smile",
+        "tight_anxiety",
+        "table_dread",
+        "freeze_alert"
+      ]
+    },
+    {
+      "id": "curious_listen",
+      "keywords": [
+        "listens",
+        "listening",
+        "asks",
+        "curious",
+        "wonder",
+        "looks at",
+        "watching",
+        "reacts",
+        "reaction"
+      ],
+      "prompt_clause": "EXPRESSION: engaged listener — soft open face, interested eyes, subtle responsive mouth; not blank or stern"
+    },
+    {
+      "id": "tender_intimate",
+      "keywords": [
+        "whisper",
+        "softly",
+        "gentle touch",
+        "tender",
+        "intimate",
+        "holds hands",
+        "hand in hand",
+        "takes her hand",
+        "takes his hand",
+        "touches her",
+        "touches his",
+        "kiss",
+        "eyes meet",
+        "leans close",
+        "close together"
+      ],
+      "prompt_clause": "EXPRESSION: tender/intimate — softened eyes, gentle mouth, quiet warmth; not a hard serious stare",
+      "conflicts_with": [
+        "preoccupied_exit",
+        "firm_cutoff",
+        "forced_smile",
+        "tight_anxiety",
+        "table_dread",
+        "freeze_alert"
+      ]
+    },
+    {
+      "id": "preoccupied_exit",
+      "keywords": [
+        "somewhere else",
+        "leaving",
+        "pitching while",
+        "checking his phone",
+        "should be somewhere"
+      ],
+      "prompt_clause": "EXPRESSION: preoccupied, slightly furrowed, closed mouth — mind elsewhere, not smiling"
+    },
+    {
+      "id": "firm_cutoff",
+      "keywords": [
+        "raises a hand",
+        "gentle and final",
+        "deadline"
+      ],
+      "prompt_clause": "EXPRESSION: polite but firm, jaw set, no smile — ending the conversation"
+    },
+    {
+      "id": "forced_smile",
+      "keywords": [
+        "forced smile",
+        "fake smile",
+        "polite smile",
+        "autopilot"
+      ],
+      "prompt_clause": "EXPRESSION: only if scripted — strained social smile that does not reach the eyes; never a genuine happy smile"
+    },
+    {
+      "id": "tight_anxiety",
+      "keywords": [
+        "smile tightens",
+        "surviving",
+        "tension"
+      ],
+      "prompt_clause": "EXPRESSION: tightened jaw, anxious micro-expression, forced thin smile at most"
+    },
+    {
+      "id": "table_dread",
+      "keywords": [
+        "horror",
+        "courtroom",
+        "accusation",
+        "silence",
+        "says nothing"
+      ],
+      "prompt_clause": "EXPRESSION: dread / frozen composure — no pleasant smile; silent characters stay blank, others brace"
+    },
+    {
+      "id": "freeze_alert",
+      "keywords": [
+        "alerts everyone",
+        "no one touches",
+        "silence"
+      ],
+      "prompt_clause": "EXPRESSION: startled freeze — eyes alert, mouths closed, no smiling"
+    }
+  ],
+  "eyeline_facing": [
+    {
+      "id": "face_conversation_partners",
+      "keywords": [
+        "colleagues",
+        "cluster",
+        "employees surround",
+        "pitching",
+        "gossip",
+        "talking",
+        "COLLEAGUE"
+      ],
+      "prompt_clause": "PHYSICS/EYELINE HARD RULE: subject MUST face the people they are talking/listening to — head, eyes, and shoulders turned toward that group. Camera on the conversation axis (3/4 or OTS). FORBIDDEN: subject looking toward empty space / opposite wall / camera while colleagues sit/stand behind or beside outside their eyeline"
+    },
+    {
+      "id": "desk_cluster_facing",
+      "keywords": [
+        "colleagues cluster",
+        "cluster around",
+        "at her desk",
+        "at his desk",
+        "colleagues"
+      ],
+      "prompt_clause": "PHYSICS/EYELINE HARD RULE: desk subject rotated toward the standing colleague cluster — colleagues occupy the direction they are looking; chair angled to the group; NOT a camera-facing portrait with colleagues behind their back"
+    },
+    {
+      "id": "table_eyelines_family",
+      "keywords": [
+        "in-law",
+        "inlaws",
+        "mother-in-law",
+        "father-in-law",
+        "his parents",
+        "her parents"
+      ],
+      "prompt_clause": "PHYSICS/EYELINE: diners face across/around the table toward who they address; nobody stares past the person they are talking to; maintain seating laterality"
+    },
+    {
+      "id": "table_eyelines_date",
+      "keywords": [
+        "clinking",
+        "glassware",
+        "jazz",
+        "two-top",
+        "date dinner",
+        "restaurant",
+        "menus",
+        "fine dining"
+      ],
+      "prompt_clause": "PHYSICS/EYELINE: couple face each other ACROSS their own table (fixed frame-left / frame-right); NEVER side-by-side on one edge; background diners stay at OTHER tables",
+      "scene_forbid_keywords": [
+        "in-law",
+        "inlaws",
+        "mother-in-law",
+        "father-in-law",
+        "his parents",
+        "her parents"
+      ]
+    },
+    {
+      "id": "screen_direction",
+      "keywords": [
+        "leaving",
+        "elevator",
+        "walk"
+      ],
+      "prompt_clause": "PHYSICS/SCREEN DIRECTION: preserve left/right travel and facing through the beat; subject looks toward destination / speakers as motivated"
+    }
+  ],
+  "posture_keywords": [
+    {
+      "id": "seated",
+      "keywords": [
+        "sit",
+        "sits",
+        "seated",
+        "desk",
+        "table"
+      ],
+      "prompt_clause": "character seated, consistent posture"
+    },
+    {
+      "id": "walking",
+      "keywords": [
+        "walk",
+        "walks",
+        "leaving",
+        "reaches the",
+        "reaches elevator"
+      ],
+      "prompt_clause": "character walking / in motion as scripted"
+    },
+    {
+      "id": "standing",
+      "keywords": [
+        "stand",
+        "stands",
+        "raises a hand"
+      ],
+      "prompt_clause": "character standing unless scripted otherwise",
+      "suppress_in_dining_when": [
+        "table",
+        "menu",
+        "glass",
+        "bill",
+        "napkin",
+        "sit",
+        "seated",
+        "whiskey"
+      ]
+    }
+  ],
+  "prop_keywords": [
+    {
+      "id": "phone_torch_emitter",
+      "keywords": [
+        "phone torch",
+        "phone flashlight",
+        "torch on his phone",
+        "torch on her phone",
+        "flashlight on his phone",
+        "flashlight on her phone"
+      ],
+      "prompt_clause": "PHONE-TORCH PHYSICS HARD RULE: show one recognizable full-size smartphone, not a separate flashlight; its small LED beside the rear camera module is the sole beam origin, and the coherent cone, highlights, occlusion, falloff and shadows must physically reach every scripted target in order"
+    },
+    {
+      "id": "camera_optics_orientation",
+      "keywords": [
+        "photo",
+        "photograph",
+        "picture",
+        "camera",
+        "selfie"
+      ],
+      "prompt_clause": "CAMERA OPTICS AND TIMING HARD RULE: on an actual capture beat, point the rear camera lenses toward the subjects and the screen toward the holder with a plausible grip and exact hand count; on a request, blessing, preparation, lowering, or post-photo beat, do not show capture prematurely, keep the device inactive or lowered as scripted, and leave every separately required gesturing hand free"
+    },
+    {
+      "id": "phone",
+      "keywords": [
+        "phone"
+      ],
+      "prompt_clause": "phone present when scripted"
+    },
+    {
+      "id": "napkin",
+      "keywords": [
+        "napkin"
+      ],
+      "prompt_clause": "napkin in hand / on table as scripted"
+    },
+    {
+      "id": "spoon",
+      "keywords": [
+        "spoon",
+        "cutlery"
+      ],
+      "prompt_clause": "cutlery / spoon on table as scripted"
+    }
+  ],
+  "accessory_default": {
+    "id": "no_unscripted_glasses",
+    "rule": "Do not add eyeglasses/spectacles unless the shot action/dialogue explicitly mentions glasses/specs",
+    "prompt_clause": "ACCESSORIES: NO eyeglasses/spectacles — omit glasses entirely even if likeness reference shows glasses; only add glasses if this shot's action/dialogue explicitly says glasses/specs"
+  },
+  "accessory_keywords": [
+    {
+      "id": "glasses_when_scripted",
+      "keywords": [
+        "glasses",
+        "spectacles",
+        "specs",
+        "eyeglasses"
+      ],
+      "prompt_clause": "ACCESSORIES: eyeglasses present as scripted"
+    }
+  ]
+}

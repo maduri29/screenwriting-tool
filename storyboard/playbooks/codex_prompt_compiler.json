@@ -1,0 +1,280 @@
+{
+  "version": 1,
+  "id": "codex-live-production-brief-v2",
+  "provenance": {
+    "source": "Observed built-in Codex ImageGen production briefs from a live storyboard run",
+    "observed_prompt_range": "a contiguous run of generated beats",
+    "captured_sections": [
+      "Use case",
+      "Asset type",
+      "Primary request",
+      "Input images",
+      "Scene/backdrop",
+      "Style/medium",
+      "Composition/framing",
+      "Lighting/mood",
+      "Wardrobe lock",
+      "Performance",
+      "Text (verbatim)",
+      "Text layout",
+      "Constraints",
+      "Avoid"
+    ],
+    "limitation": "The original agent's hidden model reasoning is unavailable. This playbook captures the observable prompts, reference roles, continuity decisions, and acceptance rules."
+  },
+  "style_template": "photorealistic cinematic production still, warm nostalgic {style}-inspired tone, soft film grain, natural skin texture, grounded Indian dramatic realism",
+  "lighting_by_tod": {
+    "DAY": "motivated natural daylight with plausible open shade, grounded shadows, and readable faces",
+    "EVENING": "motivated late-day ambience and practical light with physically coherent direction and shadows",
+    "NIGHT": "motivated practical lighting with plausible falloff, reflections, exposure, and natural skin tones",
+    "CONTINUOUS": "match the immediately preceding accepted frame's motivated lighting and exposure"
+  },
+  "lighting_default": "motivated naturalistic light matching the sequence and adjacent accepted frames",
+  "wardrobe_fallback": "Continue the exact garments, accessories, hair, and grooming established by the nearest accepted continuity frame; likeness-reference clothing never overrides scene wardrobe.",
+  "wardrobe_distinction_lock": "Every visible principal must retain a distinct top color/value and garment silhouette. Never clone the same shirt, kurta, jacket, sari, collar, sleeve, material, or pattern across characters unless the screenplay explicitly requires a uniform or shared ceremony; even then differentiate weave, border, cut, layer, vest, shawl, sleeve, or accessories.",
+  "background_wardrobe_lock": "Background people use naturally varied muted colors, patterns, collar shapes, sleeve lengths and layers; no row of identical pale or white shirts and no duplicated garments.",
+  "dialogue_addressee_cues": {},
+  "text_rule": "none — the frame must contain no dialogue, speaker label, caption, subtitle, lower-third, speech bubble, or other lettering; dialogue is acted, and exact subtitles are added later by the app; use the full frame, including the bottom, for picture",
+  "base_physics": [
+    "exactly two arms and two natural hands per visible person",
+    "natural fingers, joints, grip, body contact, center of gravity, and floor contact",
+    "plausible perspective, scale, shadows, reflections, object placement, and occlusion",
+    "preserve established left-right geography, eyelines, approach direction, and screen direction",
+    "compose every required head, hair silhouette, hand, foot, body/object contact, prop, and action cue with visible breathing room inside the requested aspect ratio; do not place required evidence against a crop edge, and when a prior provider output used the wrong aspect, recompose looser before any authorized non-scaling center crop; if crop safety fails after the content itself passes, a later bounded canvas-extension edit may preserve the approved subject pixels and outpaint only coherent environment to the required aspect, with no scaling, stretching, blurred padding, or subject repainting, followed by complete reverification"
+  ],
+  "physical_triggers": [
+    {
+      "keywords": [
+        "sit",
+        "seated",
+        "chair",
+        "bench",
+        "sofa"
+      ],
+      "constraint": "correct seat contact, hip and leg articulation, grounded feet, and furniture perspective; no floating or intersecting bodies"
+    },
+    {
+      "keywords": [
+        "car",
+        "drive",
+        "steering",
+        "vehicle"
+      ],
+      "constraint": "correct vehicle cabin geometry, steering-wheel side, seat occupancy, door/window placement, mirrors, and road-relative motion; lock the physical driver/passenger sides to the established vehicle and story-world traffic convention, then translate those physical sides through each camera viewpoint instead of forcing one viewer-left/viewer-right position across exterior, windshield, cabin, and reverse angles; when an angle does not establish laterality, keep neutral silhouettes or framing that does not invent a contradiction"
+    },
+    {
+      "keywords": [
+        "drive",
+        "driving",
+        "moving car",
+        "moving vehicle",
+        "highway"
+      ],
+      "constraint": "when the vehicle is moving, the driver keeps a road-directed gaze and at least one anatomically correct hand securely controlling the steering wheel; preserve an explicitly scripted two-handed grip, and never let conversation, gesture, phone, food, or another prop leave the moving vehicle uncontrolled"
+    },
+    {
+      "keywords": [
+        "car window",
+        "passenger window",
+        "window switch",
+        "window rocker",
+        "rolls up the window",
+        "rolls down the window",
+        "closes the window",
+        "opens the window"
+      ],
+      "constraint": "vehicle-window actions use the correct occupant-side door control with one anatomically connected hand; the glass has one perspective-correct edge at the scripted open, moving, or closed height with coherent transparency, reflection, and refraction, while other occupants keep their hands away from unrelated controls"
+    },
+    {
+      "keywords": [
+        "phone torch",
+        "phone flashlight",
+        "torch on his phone",
+        "torch on her phone",
+        "flashlight on his phone",
+        "flashlight on her phone"
+      ],
+      "constraint": "the device is one recognizable full-size smartphone rather than a separate flashlight; light originates only at the small LED beside its rear camera module, and a coherent cone with aligned highlights, occlusion, falloff, and shadows reaches every scripted target"
+    },
+    {
+      "keywords": [
+        "photo",
+        "photograph",
+        "picture",
+        "camera",
+        "selfie"
+      ],
+      "constraint": "photography-device optics and action timing are explicit: when a photo is actually taken, the rear camera lenses point toward the subjects and the screen faces the holder with a plausible hand count and grip; when the beat only requests, blesses, prepares, lowers, or finishes the photo, do not depict capture prematurely, keep the phone inactive or lowered as scripted, and preserve every separately required free-hand gesture"
+    },
+    {
+      "keywords": [
+        "hold",
+        "hand",
+        "touch",
+        "grip",
+        "phone",
+        "cup",
+        "glass",
+        "coffee",
+        "drink",
+        "bottle"
+      ],
+      "constraint": "contact hands belong to the correct body and make a physically plausible grip without fused or duplicated fingers"
+    },
+    {
+      "keywords": [
+        "grip pressure",
+        "hand pressure",
+        "finger pressure",
+        "tight grip",
+        "grips tightly",
+        "gripping tightly",
+        "white-knuckle",
+        "white knuckle",
+        "clenched fist",
+        "clenches his fist",
+        "clenches her fist",
+        "clenches their fist"
+      ],
+      "constraint": "only when visible hand/grip pressure is required, use anatomically plausible localized compression, subtle blanching, or tendon tension supported by the actual pose/contact; preserve exact hand count, pose, and established contact, natural skin continuity, and scripted performance/composition; never invent scars, wounds, scar-like raised ridges, or etched/synthetic skin texture to suggest pressure; preserve scripted or established injuries/skin marks, and do not add tension to ordinary relaxed hands"
+    },
+    {
+      "keywords": [
+        "carry him",
+        "carry her",
+        "carries him",
+        "carries her",
+        "lifts him",
+        "lifts her",
+        "on his shoulders",
+        "on her shoulders",
+        "piggyback"
+      ],
+      "constraint": "human lifting and carrying must show one coherent load-bearing pose: the carried person's pelvis, thighs, torso, separate limbs, and feet rest where the action requires; the carrier's connected hands and arms support the correct body points with a stable grip, planted stance, believable joint angles, weight transfer, center of mass, and contact compression; no fused torsos, merged legs, dangling unsupported body, duplicate support hands, or impossible leverage"
+    },
+    {
+      "keywords": [
+        "drink",
+        "pour",
+        "spill",
+        "glass",
+        "cup",
+        "coffee",
+        "bottle"
+      ],
+      "constraint": "liquid level, container count, vessel contact, pouring direction, wetness, and consumption state remain physically plausible and continuous"
+    },
+    {
+      "keywords": [
+        "hospital",
+        "icu",
+        "oxygen",
+        "iv",
+        "ecg",
+        "pulse oximeter",
+        "medical monitor"
+      ],
+      "constraint": "medical equipment remains restrained and physically plausible: each tube, lead, cannula, sensor, rail, and line has a coherent patient or device attachment and route without duplication, tangling, or impossible intersections; monitors use only the screenplay-required state, with abstract waveform-only output and no invented readable values, labels, names, or digits unless exact text is explicitly required"
+    },
+    {
+      "keywords": [
+        "stethoscope",
+        "chestpiece"
+      ],
+      "constraint": "when a stethoscope is present, preserve one connected instrument with a single chestpiece assembly and coherent tubing and earpiece connections where visible; a legitimate dual-sided head is one assembly, not duplicated chestpieces; reject duplicated, floating, or disconnected end hardware, retain natural hand/grip/contact when handled, and preserve the scripted performance and composition; do not introduce an unrequired instrument"
+    },
+    {
+      "keywords": [
+        "throw",
+        "drop",
+        "fall",
+        "break",
+        "sweep",
+        "carry",
+        "pour",
+        "spill"
+      ],
+      "constraint": "objects, fragments, and liquids follow gravity, continuous trajectories, containment, collision, and plausible contact"
+    },
+    {
+      "keywords": [
+        "walk",
+        "run",
+        "cross",
+        "approach",
+        "stand"
+      ],
+      "constraint": "natural gait, weight transfer, foot placement, travel direction, and unobstructed path through the established geography"
+    },
+    {
+      "keywords": [
+        "crowd",
+        "festival",
+        "wedding"
+      ],
+      "constraint": "background people remain anatomically distinct with plausible spacing, scale, depth, and no merged or duplicated bodies"
+    }
+  ],
+  "always_avoid": [
+    "face swaps or merged identities",
+    "supporting, background, or incidental people who resemble a mapped principal in face, hair, beard, build, or overall silhouette; principal identity authority applies only to that principal and never leaks into another role",
+    "duplicated principals",
+    "extra limbs, hands, or fingers",
+    "floating people, furniture, props, or decorations",
+    "generic promotional smiles or direct-camera fashion posing",
+    "collage, split screen, torn crop, blurred padding, or a decapitation-like headless body with an empty collar/neck boundary; when hiding a face for identity safety, use a motivated frame-edge crop, rear view, foreground occlusion, shadow, or natural pose with plausible neck/head anatomy",
+    "logos, watermarks, or storyboard borders"
+  ],
+  "avoid_triggers": [
+    {
+      "keywords": [
+        "dialogue",
+        "says",
+        "asks",
+        "replies"
+      ],
+      "avoid": [
+        "wrong speaker",
+        "any written dialogue, captions, subtitles, or lower-thirds",
+        "speech bubbles"
+      ]
+    },
+    {
+      "keywords": [
+        "sit",
+        "seated",
+        "chair",
+        "bench"
+      ],
+      "avoid": [
+        "standing subject when the beat requires seated posture",
+        "floating or intersecting furniture"
+      ]
+    },
+    {
+      "keywords": [
+        "car",
+        "drive",
+        "vehicle"
+      ],
+      "avoid": [
+        "mirrored cabin or reversed driver side",
+        "copying one viewer-left/viewer-right driver position across angle changes instead of preserving the vehicle's physical side",
+        "impossible steering, door, windshield, or seat geometry",
+        "driver looking away while no anatomically correct hand controls the steering wheel in a moving vehicle"
+      ]
+    },
+    {
+      "keywords": [
+        "watch",
+        "know",
+        "realize",
+        "react",
+        "notice"
+      ],
+      "avoid": [
+        "exaggerated shock, melodramatic gesture, or unrelated action"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "id": "rockstar",
+  "kind": "preset",
+  "movie_name": "Rockstar",
+  "name": "Rockstar",
+  "era": "2010s Hindi rock drama",
+  "region": "North India / Prague / touring stages",
+  "palette": "desaturated cool nights, blood-red accents, concert whites",
+  "lighting": "harsh stage spots, neon spill, rainy night reflections",
+  "lens_character": "handheld energy, anamorphic flares on performance, intimate CU on anguish",
+  "emotion": "raw, obsessive, romantic rage",
+  "prompt_clauses": [
+    "cinematic still inspired by the visual tone of Rockstar (aesthetic reference only)",
+    "cool desaturated grade with red accents, rock-drama intensity",
+    "expressive faces, kinetic composition, music-film energy"
+  ]
+}
