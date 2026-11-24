@@ -45,7 +45,7 @@ function buildLanding() {
   html = replaceExact(
     html,
     '<a class="nav-home" href="/">Home</a>',
-    '<a href="/guides/ARCHITECTURE.html">Docs</a>',
+    '<a class="nav-home" href="/guides/ARCHITECTURE.html">Docs</a>',
     "topbar nav home"
   );
 
