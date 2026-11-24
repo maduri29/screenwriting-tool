@@ -75,5 +75,9 @@ static/seed-import.json
 !/docs/readme-assets/
 !/docs/readme-assets/*.png
 
+# Static docs site build output & Vercel local state
+/site-dist/
+.vercel/
+
 # Cursor editor state, rules, skills, and commands (local only)
 .cursor/
