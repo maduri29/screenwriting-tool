@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 import queue
 import threading
@@ -44,7 +45,8 @@ def _job_path(project_id: str, job_id: str) -> Path:
 
 def env_max_usd() -> float:
     try:
-        return float(os.environ.get("PREPRO_MOTION_MAX_USD_PER_RUN") or DEFAULT_MAX_USD)
+        limit = float(os.environ.get("PREPRO_MOTION_MAX_USD_PER_RUN") or DEFAULT_MAX_USD)
+        return limit if math.isfinite(limit) and limit >= 0 else 0.0
     except ValueError:
         return DEFAULT_MAX_USD
 
@@ -89,6 +91,8 @@ def create_job(project_id: str, beat_ids: list[str], *, overrides: dict[str, str
                auto_approve: bool = False, max_usd: float | None = None, estimate_usd: float | None = None) -> dict[str, Any]:
     if active_job(project_id):
         raise RuntimeError("A motion job is already running for this project; cancel it or wait.")
+    if max_usd is not None and (not math.isfinite(float(max_usd)) or float(max_usd) < 0):
+        raise ValueError("Motion budget must be finite and nonnegative")
     cap = min(float(max_usd), env_max_usd()) if max_usd is not None else env_max_usd()
     job = {
         "job_id": "motion_" + uuid.uuid4().hex[:16],
@@ -157,6 +161,8 @@ def run_job(project_id: str, job_id: str) -> dict[str, Any]:
             break
         try:
             next_cost = float(estimate(project_id, [beat_id])["totals"]["estimated_usd"])
+            if not math.isfinite(next_cost) or next_cost < 0:
+                raise ValueError("Invalid motion cost estimate")
         except Exception as exc:  # noqa: BLE001 - fail closed when cost cannot be estimated
             log.warning("motion beat %s cost estimate failed: %s", beat_id, exc)
             job = _update(
@@ -169,7 +175,7 @@ def run_job(project_id: str, job_id: str) -> dict[str, Any]:
             final = "budget_stopped"
             break
         max_cap = float(job["max_usd"]) if job.get("max_usd") is not None else env_max_usd()
-        if _spent(project_id, run_id) + next_cost > max_cap:
+        if not math.isfinite(max_cap) or _spent(project_id, run_id) + next_cost > max_cap:
             final = "budget_stopped"
             break
         job = _update(project_id, job_id, current=beat_id)
