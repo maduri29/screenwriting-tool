@@ -275,6 +275,16 @@ def _image_cost(model: str, usage: dict[str, Any], request: dict[str, Any]) -> d
     }
 
 
+def redact_error(message: str | None) -> str | None:
+    if not message:
+        return message
+    for name, value in os.environ.items():
+        if name.endswith(("_API_KEY", "_TOKEN", "_SECRET")) and value.strip():
+            message = message.replace(value, "[REDACTED]")
+    return re.sub(r"(?i)((?:bearer\s+|[?&]key=|x-goog-api-key[:=]\s*))[^\s&,]+",
+                  r"\1[REDACTED]", message)
+
+
 def record_call(
     *,
     provider: str,
@@ -330,7 +340,7 @@ def record_call(
         "request": request_data,
         "usage": usage_data,
         "cost": cost,
-        "error": error,
+        "error": redact_error(error),
         "pricing_snapshot_date": PRICING_SNAPSHOT_DATE,
         "pricing_source": PRICING_SOURCE,
     }

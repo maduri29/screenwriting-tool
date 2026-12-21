@@ -8,7 +8,8 @@ import re
 from pathlib import Path
 from typing import Any
 
-from storyboard.llm_client import DEFAULT_GEMINI_TEXT_MODEL, build_chat_client, resolve_llm_provider
+from storyboard import cost_audit
+from storyboard.llm_client import gemini_verifier_model, build_chat_client, resolve_llm_provider
 from storyboard.offline_mode import offline_mode
 from storyboard.prepro_store import _read_json, _write_json, assets_dir, prepro_dir, read_bundle
 
@@ -743,7 +744,7 @@ def _vision_audit_contact_sheet(
     model = (
         os.environ.get("OPENAI_TEXT_MODEL", "gpt-4o-mini")
         if provider == "openai"
-        else (os.environ.get("GEMINI_TEXT_MODEL") or DEFAULT_GEMINI_TEXT_MODEL)
+        else gemini_verifier_model()
     )
     prompt = (
         f"Audit this labeled storyboard contact sheet for sequence {sequence_id!r}. "
@@ -753,20 +754,27 @@ def _vision_audit_contact_sheet(
         "Check for: set jumps, 180-degree axis flips, disappearing background cast, "
         "fake-OTS corner chair slides, prop regressions, and floating-object glitches."
     )
-    resp = client.chat.completions.create(
-        model=model,
-        messages=[
-            {
-                "role": "user",
-                "content": [
-                    {"type": "text", "text": prompt},
-                    {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}},
-                ],
-            }
-        ],
-        response_format={"type": "json_object"},
-        max_tokens=800,
-    )
+    audit = dict(provider=provider, endpoint="chat.completions", model=model,
+                 request={"purpose": "sequence_continuity", "sequence_id": sequence_id})
+    try:
+        resp = client.chat.completions.create(
+            model=model,
+            messages=[
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": prompt},
+                        {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}},
+                    ],
+                }
+            ],
+            response_format={"type": "json_object"},
+            max_tokens=800,
+        )
+    except Exception as exc:
+        cost_audit.record_call(**audit, status="error", error=str(exc))
+        raise
+    cost_audit.record_call(**audit, status="completed", response=resp)
     content = (resp.choices[0].message.content or "{}").strip()
     parsed = json.loads(content)
     rows = parsed.get("findings") if isinstance(parsed, dict) else []
@@ -833,6 +841,7 @@ def verify_sequence_continuity(project_id: str, sequence_id: str) -> dict[str, A
                 }
             )
 
+    run_id = None
     vision_status = "skipped"
     vision_findings: list[dict[str, Any]] = []
     vision_error = ""
@@ -843,23 +852,26 @@ def verify_sequence_continuity(project_id: str, sequence_id: str) -> dict[str, A
         if provider not in ("openai", "gemini"):
             vision_status = "skipped_unavailable"
         elif sheet.get("present_count", 0) > 0:
+            run_id = cost_audit.start_run(project_id, {"label": "Sequence continuity", "sequence_id": sequence_id})["run_id"]
             try:
-                vision_findings = _vision_audit_contact_sheet(
-                    provider,
-                    Path(sheet["contact_sheet_path"]),
-                    sequence_id,
-                )
+                with cost_audit.audit_scope(project_id=project_id, run_id=run_id):
+                    vision_findings = _vision_audit_contact_sheet(
+                        provider, Path(sheet["contact_sheet_path"]), sequence_id,
+                    )
                 vision_status = "completed"
                 issues.extend(vision_findings)
             except Exception as exc:
                 vision_status = "error"
-                vision_error = f"{type(exc).__name__}: {exc}"
+                vision_error = cost_audit.redact_error(f"{type(exc).__name__}: {exc}")
+            finally:
+                cost_audit.finish_run(project_id, run_id, vision_status)
 
     return {
         "sequence_id": str(sequence_id),
         "ok": not any(str(row.get("severity") or "").lower() == "error" for row in issues),
         "master_plate": master_plate,
         "contact_sheet": sheet,
+        "audit_run_id": run_id,
         "issues": issues,
         "vision_status": vision_status,
         "vision_findings": vision_findings,

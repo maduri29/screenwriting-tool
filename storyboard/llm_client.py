@@ -10,6 +10,14 @@ DEFAULT_GEMINI_IMAGE_MODEL = "gemini-nano-banana-3"
 DEFAULT_GEMINI_TEXT_MODEL = "gemini-3.5-flash-lite"
 
 
+def gemini_verifier_model() -> str:
+    for name in ("GEMINI_VERIFY_MODEL", "GEMINI_TEXT_MODEL"):
+        value = os.environ.get(name, "").strip()
+        if value:
+            return value
+    return DEFAULT_GEMINI_TEXT_MODEL
+
+
 def openai_api_key() -> str:
     return (os.environ.get("OPENAI_API_KEY") or "").strip()
 

@@ -1490,6 +1490,20 @@ def api_prepro_audit_report(
     return build_report(pid, run_id)
 
 
+class GenerationOrderBody(BaseModel):
+    shot_ids: list[str]
+
+
+@router.post("/api/prepro/generation-order")
+def api_generation_order(
+    body: GenerationOrderBody,
+    project_id: str = Query(..., min_length=8, max_length=64),
+) -> dict[str, Any]:
+    from storyboard.generation_pipeline import batch_shot_order
+
+    return {"shot_ids": batch_shot_order(_require_project_id(project_id), body.shot_ids, two_wave=True)}
+
+
 class ContinuityVerifyBody(BaseModel):
     sequence_id: str | None = Field(default=None, max_length=128)
 

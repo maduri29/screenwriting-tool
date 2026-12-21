@@ -187,6 +187,18 @@ class MasterPlateTests(_TempProject):
 
 
 class WavesAndFramingTests(unittest.TestCase):
+    def test_batch_selection_and_generation_order(self):
+        from storyboard import generation_pipeline as pipeline
+        shots = [{"id": sid, "sequence_id": "s1", "coverage": coverage}
+                 for sid, coverage in zip("abcd", ["MS", "CU", "master", "CU"])]
+        with patch.object(pipeline, "read_bundle", return_value=_bundle(shots)), \
+                patch.object(pipeline, "generate_one_shot", side_effect=lambda pid, sid: sid) as generate:
+            self.assertEqual(pipeline.generate_batch(PROJECT, []), [])
+            generate.assert_not_called()
+            self.assertEqual(pipeline.generate_batch(PROJECT), list("abcd"))
+            self.assertEqual(pipeline.generate_batch(PROJECT, list("abc"), two_wave=True), list("acb"))
+
+
     def test_waves_partition_preserves_order_without_loss(self) -> None:
         shots = _shots() + [{"id": "s1_06", "sequence_id": "s1", "coverage": "MS", "action": "Nitya sighs."}]
         for ledger in (None, sc.build_scene_continuity_ledger(_bundle(shots), "s1")):
@@ -260,6 +272,32 @@ class ContactSheetTests(_TempProject):
         sheet = sc.build_sequence_contact_sheet(PROJECT, "s1", out_path=target)
         self.assertTrue(target.is_file())
         self.assertEqual(sheet["contact_sheet_path"], str(target))
+
+    def test_vision_audit_success_and_error(self):
+        from types import SimpleNamespace
+        from storyboard import cost_audit
+
+        self._seed()
+        env = {"GEMINI_VERIFY_MODEL": "custom", "GEMINI_API_KEY": "fake-private-key"}
+        with patch.dict(os.environ, env), patch.object(sc, "offline_mode", return_value=False), \
+                patch.object(sc, "resolve_llm_provider", return_value="gemini"), \
+                patch.object(sc, "build_chat_client") as build:
+            call = build.return_value.chat.completions.create
+            response = SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content="{}"))],
+                                       usage={"prompt_tokens": 17, "completion_tokens": 5})
+            call.side_effect = [response, RuntimeError("fake-private-key")]
+            for status in ("completed", "error"):
+                result = sc.verify_sequence_continuity(PROJECT, "s1")
+                self.assertEqual(result["vision_status"], status)
+                events = cost_audit.read_events(PROJECT, result["audit_run_id"])
+                self.assertEqual(len(events), 1)
+                event = events[0]
+                self.assertEqual(event["model"], "custom")
+                self.assertEqual(event["provider"], "gemini")
+                self.assertEqual(event["status"], status)
+                if status == "completed":
+                    self.assertEqual(event["usage"]["prompt_tokens"], 17)
+                self.assertNotIn("fake-private-key", str((event, result)))
 
     def test_verify_offline_deterministic_checks_never_raise(self) -> None:
         self._seed()

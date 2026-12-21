@@ -15,7 +15,7 @@ from typing import Any
 
 from storyboard.llm_client import (
     DEFAULT_GEMINI_IMAGE_MODEL,
-    DEFAULT_GEMINI_TEXT_MODEL,
+    gemini_verifier_model,
     resolve_llm_provider,
 )
 from storyboard.offline_mode import offline_mode
@@ -494,7 +494,7 @@ def verifier_request(
     else:
         verifier_provider = resolve_llm_provider()
     if verifier_provider == "gemini":
-        verifier_model = (os.environ.get("GEMINI_VERIFY_MODEL") or DEFAULT_GEMINI_TEXT_MODEL).strip() or DEFAULT_GEMINI_TEXT_MODEL
+        verifier_model = gemini_verifier_model()
     else:
         verifier_model = (os.environ.get("OPENAI_VERIFY_MODEL") or "gpt-4o-mini").strip() or "gpt-4o-mini"
     image_detail = (os.environ.get("OPENAI_VERIFY_IMAGE_DETAIL") or "high").strip().lower()

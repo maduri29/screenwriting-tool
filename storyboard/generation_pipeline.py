@@ -1603,9 +1603,17 @@ def generate_batch(
     With ``two_wave=True`` anchors/milestones (wave 1) render before fill-in beats
     (wave 2) using ``plan_generation_waves``; otherwise script order is kept.
     """
+    order = batch_shot_order(project_id, shot_ids, two_wave=two_wave)
+    return [generate_one_shot(project_id, sid, **kwargs) for sid in order]
+
+
+def batch_shot_order(project_id: str, shot_ids: list[str] | None, *, two_wave: bool) -> list[str]:
+    """Only an omitted selection includes every shot."""
+    if shot_ids == []:
+        return []
     bundle = read_bundle(project_id)
     all_shots = list((bundle.get("shot_plan") or {}).get("shots") or [])
-    wanted = set(shot_ids) if shot_ids else None
+    wanted = set(shot_ids) if shot_ids is not None else None
     shots = [s for s in all_shots if wanted is None or s.get("id") in wanted]
     order = [str(s.get("id")) for s in shots]
     if two_wave and shots:
@@ -1621,4 +1629,4 @@ def generate_batch(
             ledger["beats"].update(part.get("beats") or {})
         waves = plan_generation_waves(shots, ledger)
         order = [*waves["wave_1"], *waves["wave_2"]]
-    return [generate_one_shot(project_id, sid, **kwargs) for sid in order]
+    return order

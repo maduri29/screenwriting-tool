@@ -1378,6 +1378,17 @@
       }
 
       try {
+        if (document.getElementById('genAnchorsFirst')?.checked) {
+          const { shot_ids } = await postJson(withPid('/api/prepro/generation-order'), {
+            shot_ids: targets.map(shot => shot.id),
+          });
+          const ranks = new Map(shot_ids.map((id, index) => [id, index]));
+          if (shot_ids.length !== targets.length || ranks.size !== targets.length ||
+              targets.some(shot => !ranks.has(shot.id))) {
+            throw new Error('Shot selection changed. Refresh before generating.');
+          }
+          targets.sort((a, b) => ranks.get(a.id) - ranks.get(b.id));
+        }
         for (const shot of targets) {
           const order = shot.beat_order || (DATA.shots || []).indexOf(shot) + 1;
           const action = String(shot.action || shot.dialogue || '').replace(/\s+/g, ' ').trim();
@@ -1436,6 +1447,9 @@
           generationEvent(`Beat ${order} ${validation} via ${providerUsed}.`, out.accepted ? 'success' : '');
           updateGenerationProgress(completed, targets.length, `Beat ${order} ${validation} via ${providerUsed}`);
         }
+      } catch (err) {
+        failed++;
+        generationEvent(String(err.message || err), 'error');
       } finally {
         if (generationAuditRunId) {
           try {
@@ -2815,6 +2829,7 @@
         <details class="advanced">
           <summary>Advanced</summary>
           <div class="field">
+            <label><input type="checkbox" id="genAnchorsFirst"> Generate anchors first</label>
             <label>Image provider</label>
             <select id="genProvider">
               ${(DATA.image_models || []).map((m) => {

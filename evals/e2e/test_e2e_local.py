@@ -367,6 +367,12 @@ class ScriptBoxLocalE2ETest(unittest.TestCase):
         run_id = started["run_id"]
 
         shots = self.state["shots"][:2]
+        for ids in ([], [shot["id"] for shot in shots]):
+            status, plan = self._post_json(
+                f"/api/prepro/generation-order?project_id={PROJECT_ID}", {"shot_ids": ids}
+            )
+            self.assertEqual(status, 200, plan)
+            self.assertEqual(plan["shot_ids"], ids)
         generated_ids: list[str] = []
         for shot in shots:
             sid = shot["id"]
