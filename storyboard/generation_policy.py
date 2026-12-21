@@ -133,10 +133,9 @@ def sha256_file(path: Path) -> str:
 
 
 def atomic_json(path: Path, value: dict[str, Any]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.with_name(f".{path.name}.tmp")
-    temp.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    temp.replace(path)
+    from storyboard.atomic_store import publish_json
+
+    publish_json(path, value)
 
 
 def atomic_bytes(path: Path, value: bytes) -> None:

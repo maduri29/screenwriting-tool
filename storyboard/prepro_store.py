@@ -192,10 +192,9 @@ def _read_json(path: Path, default: Any) -> Any:
 
 
 def _write_json(path: Path, data: Any) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.with_name(f".{path.name}.tmp")
-    temp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    temp.replace(path)
+    from storyboard.atomic_store import publish_json
+
+    publish_json(path, data)
 
 
 _ACTIVE_PROJECT: ContextVar[str] = ContextVar("storyboard_active_project", default="")
