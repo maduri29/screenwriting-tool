@@ -7,7 +7,7 @@ import re
 import threading
 from functools import wraps
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, File, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
@@ -40,6 +40,8 @@ _WARDROBE_LOCKS: dict[str, threading.RLock] = {}
 _WARDROBE_LOCKS_GUARD = threading.Lock()
 _GENERATION_LOCKS: dict[str, threading.RLock] = {}
 _GENERATION_LOCKS_GUARD = threading.Lock()
+_PROFILE_LOCKS: dict[str, threading.RLock] = {}
+_PROFILE_LOCKS_GUARD = threading.Lock()
 
 
 def _wardrobe_project_lock(project_id: str) -> threading.RLock:
@@ -69,6 +71,22 @@ def _serialize_generation_mutation(func):
     def locked(*args, **kwargs):
         project_id = str(kwargs.get("project_id") or "")
         with _generation_project_lock(project_id):
+            return func(*args, **kwargs)
+
+    return locked
+
+
+def _profile_project_lock(project_id: str) -> threading.RLock:
+    """Serialize character-profile mutations per project."""
+    with _PROFILE_LOCKS_GUARD:
+        return _PROFILE_LOCKS.setdefault(project_id, threading.RLock())
+
+
+def _serialize_profile_mutation(func):
+    @wraps(func)
+    def locked(*args, **kwargs):
+        project_id = str(kwargs.get("project_id") or "")
+        with _profile_project_lock(project_id):
             return func(*args, **kwargs)
 
     return locked
@@ -160,7 +178,7 @@ def _ui_payload(project_id: str, bundle: dict[str, Any]) -> dict[str, Any]:
         "image_models": [
             {
                 "id": "auto",
-                "label": "Auto (OpenAI → Grok → Pollinations → Cursor)",
+                "label": "Auto (OpenAI → Gemini → Grok → Pollinations → Cursor)",
                 "enabled": True,
             },
             {"id": "openai", "label": "OpenAI", "enabled": True},
@@ -171,7 +189,7 @@ def _ui_payload(project_id: str, bundle: dict[str, Any]) -> dict[str, Any]:
                 "label": "Cursor GenerateImage (agent fallback)",
                 "enabled": True,
             },
-            {"id": "gemini", "label": "Gemini", "enabled": True},
+            {"id": "gemini", "label": "Gemini (Nano Banana 3)", "enabled": True},
         ],
         "shot_vocab": _shot_vocab(),
         "luts": _list_luts(),
@@ -281,9 +299,11 @@ def _shot_vocab() -> dict[str, Any]:
 
 
 def _enrich_characters(project_id: str, characters: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    from storyboard.character_profiles import PROFILE_VIEWS, is_profile_stale
     from storyboard.prepro_store import assets_dir
 
     root = assets_dir(project_id)
+    resolved_root = root.resolve()
     out: list[dict[str, Any]] = []
     for c in characters:
         row = dict(c)
@@ -295,12 +315,35 @@ def _enrich_characters(project_id: str, characters: list[dict[str, Any]]) -> lis
             if ".." in rel_n.split("/"):
                 continue
             full = (root / rel_n).resolve()
-            if not str(full).startswith(str(root.resolve())) or not full.is_file():
+            if not full.is_relative_to(resolved_root) or not full.is_file():
                 continue
             valid_paths.append(rel_n)
             urls.append(f"/api/prepro/asset?project_id={project_id}&path={rel_n}")
         row["likeness_paths"] = valid_paths
         row["likeness_urls"] = urls
+        raw_profile = row.get("profile")
+        if isinstance(raw_profile, dict):
+            profile = dict(raw_profile)
+            views = dict(profile.get("views") or {})
+            clean_views: dict[str, Any] = {}
+            view_urls: dict[str, str] = {}
+            cid = str(row.get("id") or "")
+            for view_name in PROFILE_VIEWS:
+                entry = views.get(view_name)
+                if not isinstance(entry, dict):
+                    continue
+                rel_p = str(entry.get("path") or "").replace("\\", "/").lstrip("/")
+                if ".." in rel_p.split("/") or (cid and not rel_p.startswith(f"profiles/{cid}/")):
+                    continue
+                full_p = (root / rel_p).resolve()
+                if not full_p.is_relative_to(resolved_root) or not full_p.is_file():
+                    continue
+                clean_views[view_name] = dict(entry)
+                view_urls[view_name] = f"/api/prepro/asset?project_id={project_id}&path={rel_p}"
+            profile["views"] = clean_views
+            profile["view_urls"] = view_urls
+            profile["stale"] = is_profile_stale(project_id, row)
+            row["profile"] = profile
         from storyboard.voice_registry import public_voice
 
         row["voice"] = public_voice(project_id, dict(row.get("voice") or {}))
@@ -640,7 +683,7 @@ def api_prepro_character_likeness_delete(
         raise HTTPException(status_code=400, detail="Invalid likeness path.")
     full = (assets_dir(pid) / rel).resolve()
     root = assets_dir(pid).resolve()
-    if str(full).startswith(str(root)) and full.is_file():
+    if full.is_relative_to(root) and full.is_file():
         full.unlink()
 
     bundle = read_bundle(pid)
@@ -658,6 +701,122 @@ def api_prepro_character_likeness_delete(
         "ok": True,
         "characters": payload["characters"],
         "assets": payload["assets"],
+    }
+
+
+class CharacterProfileGenerateBody(BaseModel):
+    mode: Literal["auto", "photo_anchored", "script_to_face"] = "auto"
+    views: list[Literal["front", "three_quarter", "profile"]] | None = None
+    provider: str | None = None
+    force: bool = False
+
+
+@router.post("/api/prepro/character/profile/generate")
+@_serialize_profile_mutation
+def api_prepro_character_profile_generate(
+    body: CharacterProfileGenerateBody,
+    project_id: str = Query(..., min_length=8, max_length=64),
+    character_id: str = Query(..., min_length=1, max_length=128),
+) -> dict[str, Any]:
+    pid = _require_project_id(project_id)
+    from storyboard.character_profiles import generate_character_profile
+    from storyboard.cost_audit import build_report, finish_run, start_run
+    from storyboard.image_providers import ImageProviderError
+    from storyboard.prepro_store import SAFE_NAME, read_bundle, write_bundle
+
+    if not SAFE_NAME.match(character_id):
+        raise HTTPException(status_code=400, detail="Invalid character id.")
+    run_id = start_run(pid, {"label": f"character profile {character_id}", "scope": "cast_profile", "target_count": len(body.views or (1, 2, 3))})["run_id"]
+    try:
+        bundle, result = generate_character_profile(
+            pid,
+            read_bundle(pid),
+            character_id,
+            mode=body.mode,
+            views=body.views,
+            provider=body.provider,
+            force=body.force,
+        )
+        write_bundle(pid, bundle)
+        finish_run(pid, run_id, "completed")
+    except KeyError as exc:
+        finish_run(pid, run_id, "error")
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        finish_run(pid, run_id, "error")
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except ImageProviderError as exc:
+        finish_run(pid, run_id, "error")
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    payload = _ui_payload(pid, read_bundle(pid))
+    character = next((c for c in payload["characters"] if c["id"] == character_id), None)
+    return {
+        "ok": True,
+        "result": result,
+        "profile": (character or {}).get("profile"),
+        "character": character,
+        "characters": payload["characters"],
+        "audit": build_report(pid, run_id),
+    }
+
+
+@router.post("/api/prepro/character/profile/approve")
+@_serialize_profile_mutation
+def api_prepro_character_profile_approve(
+    project_id: str = Query(..., min_length=8, max_length=64),
+    character_id: str = Query(..., min_length=1, max_length=128),
+) -> dict[str, Any]:
+    pid = _require_project_id(project_id)
+    from storyboard.character_profiles import approve_character_profile
+    from storyboard.prepro_compute import rebuild_all_prompts
+    from storyboard.prepro_store import SAFE_NAME, read_bundle, write_bundle
+
+    if not SAFE_NAME.match(character_id):
+        raise HTTPException(status_code=400, detail="Invalid character id.")
+    try:
+        bundle, result = approve_character_profile(pid, read_bundle(pid), character_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    bundle = rebuild_all_prompts(bundle)
+    write_bundle(pid, bundle)
+    payload = _ui_payload(pid, read_bundle(pid))
+    character = next((c for c in payload["characters"] if c["id"] == character_id), None)
+    return {
+        "ok": True,
+        "result": result,
+        "profile": (character or {}).get("profile"),
+        "character": character,
+        "characters": payload["characters"],
+    }
+
+
+@router.delete("/api/prepro/character/profile")
+@_serialize_profile_mutation
+def api_prepro_character_profile_delete(
+    project_id: str = Query(..., min_length=8, max_length=64),
+    character_id: str = Query(..., min_length=1, max_length=128),
+) -> dict[str, Any]:
+    pid = _require_project_id(project_id)
+    from storyboard.character_profiles import delete_character_profile
+    from storyboard.prepro_compute import rebuild_all_prompts
+    from storyboard.prepro_store import SAFE_NAME, read_bundle, write_bundle
+
+    if not SAFE_NAME.match(character_id):
+        raise HTTPException(status_code=400, detail="Invalid character id.")
+    try:
+        bundle = delete_character_profile(pid, read_bundle(pid), character_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    bundle = rebuild_all_prompts(bundle)
+    write_bundle(pid, bundle)
+    payload = _ui_payload(pid, read_bundle(pid))
+    character = next((c for c in payload["characters"] if c["id"] == character_id), None)
+    return {
+        "ok": True,
+        "character": character,
+        "characters": payload["characters"],
     }
 
 
@@ -685,7 +844,7 @@ def api_prepro_get(project_id: str = Query(..., min_length=8, max_length=64)) ->
     return payload
 
 
-_DUMP_ENV_PREFIXES = ("PREPRO_", "SCRIPTBOX_", "OPENAI_", "GROK_", "GOOGLE_CSE_")
+_DUMP_ENV_PREFIXES = ("PREPRO_", "SCRIPTBOX_", "OPENAI_", "GEMINI_", "GROK_", "GOOGLE_CSE_")
 _DUMP_ENV_SECRET_MARKERS = ("KEY", "PASSWORD", "SECRET", "TOKEN")
 
 
@@ -1124,6 +1283,7 @@ class AssembleBody(BaseModel):
     sequence_id: str | None = None
     mode: str = Field(default="animatic", pattern=r"^(animatic|motion)$")
     subtitles: bool | None = None
+    caption_mode: Literal["auto", "english", "silent"] = "auto"
 
 
 class SyncCodexBody(BaseModel):
@@ -1328,6 +1488,57 @@ def api_prepro_audit_report(
     from storyboard.cost_audit import build_report
 
     return build_report(pid, run_id)
+
+
+class ContinuityVerifyBody(BaseModel):
+    sequence_id: str | None = Field(default=None, max_length=128)
+
+
+class LocationMasterBody(BaseModel):
+    sequence_id: str = Field(..., min_length=1, max_length=128)
+    path: str = Field(..., min_length=1, max_length=512)
+    camera_axis: str | None = Field(default=None, max_length=200)
+
+
+@router.post("/api/prepro/continuity/verify")
+def api_prepro_continuity_verify(
+    body: ContinuityVerifyBody = ContinuityVerifyBody(),
+    project_id: str = Query(..., min_length=8, max_length=64),
+) -> dict[str, Any]:
+    pid = _require_project_id(project_id)
+    from storyboard.prepro_store import read_bundle
+    from storyboard.scene_continuity import verify_sequence_continuity
+
+    if body.sequence_id:
+        return verify_sequence_continuity(pid, body.sequence_id)
+    seqs = (read_bundle(pid).get("sequences") or {}).get("sequences") or []
+    results = [verify_sequence_continuity(pid, str(s.get("id"))) for s in seqs if s.get("id")]
+    return {"ok": all(r.get("ok", True) for r in results), "sequences": results}
+
+
+@router.post("/api/prepro/location/master")
+def api_prepro_location_master(
+    body: LocationMasterBody,
+    project_id: str = Query(..., min_length=8, max_length=64),
+) -> dict[str, Any]:
+    pid = _require_project_id(project_id)
+    from storyboard.prepro_store import assets_dir
+    from storyboard.scene_continuity import set_sequence_master_plate
+
+    rel = body.path.replace("\\", "/").lstrip("/")
+    if "\x00" in rel or ".." in rel.split("/"):
+        raise HTTPException(status_code=400, detail="Invalid master plate path.")
+    root = assets_dir(pid).resolve()
+    full = (root / rel).resolve()
+    if not full.is_relative_to(root) or not full.is_file():
+        raise HTTPException(status_code=400, detail="Master plate must be an existing project asset.")
+    try:
+        seq = set_sequence_master_plate(pid, body.sequence_id, rel, camera_axis=body.camera_axis or "")
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"ok": True, "sequence": seq}
 
 
 @router.get("/api/prepro/story-review")
@@ -1887,7 +2098,7 @@ def api_prepro_assemble(
     from storyboard.generation_policy import still_has_drawn_dialogue
     from storyboard.image_providers import is_stub_image_path
     from storyboard.prepro_store import assets_dir, list_project_assets, read_bundle
-    from storyboard.prepro_video import compose_frame, stitch_frames
+    from storyboard.prepro_video import compose_frame, compose_title_card, stitch_frames
 
     if body.mode == "motion":
         from storyboard.audio_mix import MediaError
@@ -1910,11 +2121,47 @@ def api_prepro_assemble(
     if sequence_id:
         frames_dir = frames_dir / "scenes" / re.sub(r"[^a-zA-Z0-9_-]+", "-", sequence_id)[:80]
     frames_dir.mkdir(parents=True, exist_ok=True)
-    frame_paths = []
-    durations = []
-    skipped_stubs = []
-    frame_plan = []
-    for shot in shots:
+
+    seq_rows = list(((bundle.get("sequences") or {}).get("sequences") or []))
+    seq_by_id = {str(row.get("id") or ""): row for row in seq_rows}
+    seq_order = {str(row.get("id") or ""): i + 1 for i, row in enumerate(seq_rows)}
+
+    project_title = pid.replace("-", " ").title()
+    draft_path = Path(__file__).resolve().parents[1] / "drafts" / f"{pid}.json"
+    if draft_path.is_file():
+        try:
+            draft_meta = json.loads(draft_path.read_text(encoding="utf-8"))
+            if str(draft_meta.get("title") or "").strip():
+                project_title = str(draft_meta["title"]).strip()
+        except Exception:
+            pass
+
+    frame_paths: list[Path] = []
+    durations: list[float] = []
+    skipped_stubs: list[str] = []
+    frame_plan: list[dict[str, Any]] = []
+
+    if not sequence_id and shots:
+        title_sub = (
+            f"{len(shots)} Shots  ·  Silent Storyboard Animatic"
+            if body.caption_mode == "silent"
+            else f"{len(shots)} Shots  ·  English Storyboard Animatic"
+        )
+        title_card = frames_dir / "card_00_title.jpg"
+        compose_title_card(
+            project_title,
+            title_sub,
+            "ScriptBox Studio Pre-Visualization",
+            title_card,
+            eyebrow="STORYBOARD ANIMATIC",
+        )
+        frame_paths.append(title_card)
+        durations.append(3.5)
+        frame_plan.append({"shot_id": "_title_card", "frame": str(title_card), "duration_s": 3.5})
+
+    prev_seq_id: str | None = None
+    total_shots = len(shots)
+    for shot_idx, shot in enumerate(shots, start=1):
         selected = assets_dir(pid) / "shots" / shot["id"] / "selected.png"
         if not selected.is_file():
             cand = assets_dir(pid) / "shots" / shot["id"] / "candidates"
@@ -1925,31 +2172,158 @@ def api_prepro_assemble(
         if is_stub_image_path(selected):
             skipped_stubs.append(shot["id"])
             continue
-        lines = []
-        if shot.get("dialogue"):
-            # Text-free stills always get the exact caption; legacy stills only when their drawn lower-third failed checks.
+
+        cur_seq_id = str(shot.get("sequence_id") or "")
+        scene_num = int(seq_order.get(cur_seq_id) or (seq_by_id.get(cur_seq_id) or {}).get("scene_index") or 1)
+        if not sequence_id and cur_seq_id and cur_seq_id != prev_seq_id:
+            seq_meta = seq_by_id.get(cur_seq_id) or {}
+            slug_title = str(seq_meta.get("scene_heading") or f"Scene {scene_num}")
+            slug_sub = str(seq_meta.get("source_scene_heading") or "")
+            seq_times = [str(row.get("story_time") or "").strip() for row in shots if str(row.get("sequence_id") or "") == cur_seq_id and str(row.get("story_time") or "").strip()]
+            slug_detail = ""
+            if seq_times:
+                span = seq_times[0] if seq_times[0] == seq_times[-1] else f"{seq_times[0]}  –  {seq_times[-1]}"
+                slug_detail = f"{span}  ·  {seq_meta.get('tod') or 'Evening'}".strip()
+            else:
+                slug_detail = str(seq_meta.get("tod") or "")
+                if slug_detail and slug_detail.lower() in slug_sub.lower():
+                    slug_detail = ""
+            scene_card = frames_dir / f"card_scene_{scene_num:02d}.jpg"
+            compose_title_card(
+                slug_title,
+                slug_sub,
+                slug_detail,
+                scene_card,
+                eyebrow=f"SCENE {scene_num}",
+            )
+            frame_paths.append(scene_card)
+            durations.append(3.0)
+            frame_plan.append({"shot_id": f"_scene_{scene_num}", "frame": str(scene_card), "duration_s": 3.0})
+            prev_seq_id = cur_seq_id
+
+        shot_size = str(shot.get("shot_size") or "").strip()
+        lens = str(shot.get("lens_mm") or "").strip()
+        story_time = str(shot.get("story_time") or "").strip()
+        time_grade = str(shot.get("time_grade") or "").strip()
+        cam_bits = " ".join(b for b in (shot_size, f"{lens}mm" if lens else "") if b)
+        header_parts = [f"SCENE {scene_num}"]
+        if story_time:
+            header_parts.append(story_time)
+        header_parts.append(f"SHOT {shot_idx:02d}/{total_shots:02d}")
+        if cam_bits:
+            header_parts.append(cam_bits)
+        header_text = "  ·  ".join(header_parts)
+        action_text = "" if body.caption_mode == "silent" else str(shot.get("action") or "").strip()
+
+        raw_turns = shot.get("dialogue_turns")
+        turns: list[tuple[str, str]] = []
+        if body.caption_mode != "silent" and isinstance(raw_turns, list) and raw_turns:
+            for item in raw_turns:
+                if isinstance(item, dict) and str(item.get("text") or "").strip():
+                    turns.append((str(item.get("speaker") or "").strip(), str(item["text"]).strip()))
+                elif isinstance(item, (list, tuple)) and len(item) >= 2 and str(item[1]).strip():
+                    turns.append((str(item[0] or "").strip(), str(item[1]).strip()))
+
+        lines: list[str] = []
+        if body.caption_mode == "silent":
+            lines = []
+            turns = []
+        elif not turns and shot.get("dialogue"):
             verify_items = (((bundle.get("verify") or {}).get("by_shot") or {}).get(shot["id"]) or {}).get("items") or []
             lower_third_ok = still_has_drawn_dialogue(bundle, shot) and any(
                 str(item.get("category") or "") in ("dialogue_text", "text") and item.get("pass") is True
                 for item in verify_items
             )
             if not lower_third_ok:
-                if shot.get("speaker"):
-                    lines.append(f"{shot['speaker']}")
-                lines.append(shot["dialogue"])
-        elif shot.get("action"):
-            lines.append(shot["action"])
-        out = frames_dir / f"{shot['id']}.jpg"
-        compose_frame(selected, lines, out, lut=lut)
-        frame_paths.append(out)
-        durations.append(float(shot.get("duration_s") or 3.5))
-        frame_plan.append({"shot_id": shot["id"], "source_image": str(selected), "frame": str(out), "caption_lines": lines, "duration_s": durations[-1]})
+                spk = str(shot.get("speaker") or "").strip()
+                dlg = str(shot.get("dialogue") or "").strip()
+                if spk:
+                    lines.append(spk)
+                lines.append(dlg)
+                # Only treat plain English dialogue as structured turn when no Indic shaping needed.
+                if not any(0x0600 <= ord(ch) <= 0x0EFF for ch in f"{spk} {dlg}"):
+                    turns = [(spk, dlg)]
+        elif body.caption_mode != "silent" and not turns and action_text:
+            lines.append(action_text)
+
+        base_dur = float(shot.get("duration_s") or 3.5)
+        if len(turns) > 2:
+            chunks = [turns[i : i + 2] for i in range(0, len(turns), 2)]
+            total_turns = float(len(turns))
+            for ci, chunk in enumerate(chunks, start=1):
+                min_chunk_dur = 3.0 if len(chunk) >= 2 else 2.5
+                chunk_dur = max(min_chunk_dur, round(base_dur * (len(chunk) / total_turns), 2))
+                out = frames_dir / f"{shot['id']}_p{ci}.jpg"
+                badge_right = f"PART {ci}/{len(chunks)}"
+                compose_frame(
+                    selected,
+                    [],
+                    out,
+                    lut=lut,
+                    time_grade=time_grade,
+                    header_text=header_text,
+                    badge_right=badge_right,
+                    action_text=action_text,
+                    dialogue_turns=chunk,
+                    silent=body.caption_mode == "silent",
+                )
+                frame_paths.append(out)
+                durations.append(chunk_dur)
+                frame_plan.append(
+                    {
+                        "shot_id": f"{shot['id']}_p{ci}",
+                        "source_image": str(selected),
+                        "frame": str(out),
+                        "caption_lines": [f"{s}: {t}" for s, t in chunk],
+                        "duration_s": chunk_dur,
+                    }
+                )
+        else:
+            out = frames_dir / f"{shot['id']}.jpg"
+            compose_frame(
+                selected,
+                lines,
+                out,
+                lut=lut,
+                time_grade=time_grade,
+                header_text=header_text,
+                action_text=action_text,
+                dialogue_turns=turns or None,
+                silent=body.caption_mode == "silent",
+            )
+            frame_paths.append(out)
+            durations.append(base_dur)
+            frame_plan.append(
+                {
+                    "shot_id": shot["id"],
+                    "source_image": str(selected),
+                    "frame": str(out),
+                    "caption_lines": [f"{s}: {t}" for s, t in turns] if turns else lines,
+                    "duration_s": base_dur,
+                }
+            )
+
     if not frame_paths:
         raise HTTPException(
             status_code=400,
             detail="No selected/candidate images. Generate stills first."
             + (f" Skipped stubs: {', '.join(skipped_stubs)}." if skipped_stubs else ""),
         )
+
+    if not sequence_id and shots:
+        total_secs = int(round(sum(durations) + 3.5))
+        mm, ss = divmod(total_secs, 60)
+        end_card = frames_dir / "card_99_end.jpg"
+        compose_title_card(
+            project_title,
+            "End of Storyboard",
+            f"{total_shots} Shots  ·  {mm:02d}:{ss:02d}",
+            end_card,
+            eyebrow="CUT TO BLACK",
+        )
+        frame_paths.append(end_card)
+        durations.append(3.5)
+        frame_plan.append({"shot_id": "_end_card", "frame": str(end_card), "duration_s": 3.5})
 
     if sequence_id:
         safe = re.sub(r"[^a-zA-Z0-9_-]+", "-", sequence_id)[:80]
@@ -1958,7 +2332,10 @@ def api_prepro_assemble(
     else:
         rel = "exports/screenplayed.mp4"
         mp4 = assets_dir(pid) / rel
-    stitch_frames(frame_paths, mp4, durations)
+    try:
+        stitch_frames(frame_paths, mp4, durations)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     dump = begin_stage(pid, "assemble")
     if dump:
         dump.input(
@@ -2000,6 +2377,6 @@ def api_prepro_asset(
         raise HTTPException(status_code=400, detail="Invalid path")
     full = (assets_dir(pid) / rel).resolve()
     root = assets_dir(pid).resolve()
-    if not str(full).startswith(str(root)) or not full.is_file():
+    if not full.is_relative_to(root) or not full.is_file():
         raise HTTPException(status_code=404, detail="Asset not found")
     return FileResponse(full)

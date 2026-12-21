@@ -144,7 +144,7 @@ def delete_sample(project_id: str, character_id: str, rel: str) -> dict[str, Any
 def _consent_record(consent: dict[str, Any] | None) -> dict[str, Any]:
     consent = consent or {}
     name = re.sub(r"\s+", " ", str(consent.get("attested_name") or "")).strip()
-    if not consent.get("confirmed") or len(name) < 2:
+    if consent.get("confirmed") is not True or len(name) < 2:
         raise VoiceError("Cloning needs the consent box ticked and the name of the person attesting.")
     return {
         "attested_name": name[:120],

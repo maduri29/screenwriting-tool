@@ -507,6 +507,38 @@ def iter_beats(els: list[dict[str, Any]]) -> Iterator[dict[str, Any]]:
         yield beat
 
 
+_TURN_CUE_RE = re.compile(r"^([A-Z][A-Z0-9 .'\-]{1,30}):\s+(.+)$")
+
+
+def parse_dialogue_turns(speaker: str, dialogue: str) -> list[dict[str, str]]:
+    """Parse dialogue into structured ``[{speaker, text}]`` turns.
+
+    Handles both single-speaker multi-line blocks and embedded ``SPEAKER: line``
+    multi-speaker exchanges without mutating legacy ``speaker``/``dialogue`` fields.
+    """
+    raw = str(dialogue or "").replace("\r\n", "\n").strip()
+    if not raw:
+        return []
+    default_spk = _clean_character(speaker) if speaker else ""
+    turns: list[dict[str, str]] = []
+    for line in raw.split("\n"):
+        clean = re.sub(r"[ \t]+", " ", line).strip()
+        if not clean:
+            continue
+        m = _TURN_CUE_RE.match(clean)
+        if m:
+            cue = _clean_character(m.group(1))
+            text = m.group(2).strip()
+            if cue and text:
+                turns.append({"speaker": cue, "text": text})
+                continue
+        if turns and not _TURN_CUE_RE.match(clean):
+            turns[-1]["text"] = f"{turns[-1]['text']} {clean}".strip()
+        else:
+            turns.append({"speaker": default_spk, "text": clean})
+    return turns
+
+
 def beat_key(action: str, dialogue: str) -> str:
     """How story-pack beat entries find their beat: the beat's own normalized text."""
     return _kw_norm(action or dialogue)
@@ -1108,6 +1140,13 @@ def _aesthetic_clauses(
     return clauses
 
 
+def _has_identity_reference(character: dict[str, Any]) -> bool:
+    if character.get("likeness_paths"):
+        return True
+    profile = character.get("profile")
+    return isinstance(profile, dict) and profile.get("status") == "approved" and bool(profile.get("views"))
+
+
 def _current_grooming_lock(
     character: dict[str, Any],
     shot: dict[str, Any],
@@ -1136,7 +1175,7 @@ def _current_grooming_lock(
     baseline = str(character.get("grooming_lock") or "").strip()
     if baseline:
         scoped_locks.append((baseline, "character"))
-    if character.get("likeness_paths"):
+    if _has_identity_reference(character):
         scoped_locks.append(
             (
                 "match the canonical likeness reference's scalp and facial hair exactly; "
@@ -1287,7 +1326,7 @@ def build_prompt(
                     "rear/profile staging; do not turn away, crop, shadow, cover with a phone, "
                     "or otherwise hide the face as an identity shortcut]"
                 )
-            if c.get("likeness_paths"):
+            if _has_identity_reference(c):
                 bit += likeness_clause
                 vd = f"{c.get('visual_desc') or ''} {notes}".lower()
                 if "no eyeglass" in vd or "no glasses" in vd or "ignore glasses" in vd:
@@ -1494,8 +1533,8 @@ def build_verify_checklist(
             }
         )
     for c in characters:
-        # Without a likeness photo there is nothing to verify identity against.
-        if not c.get("likeness_paths"):
+        # Without a likeness photo or approved profile there is nothing to verify identity against.
+        if not _has_identity_reference(c):
             continue
         actor = c.get("likeness_actor") or c.get("actor_name") or ""
         crit = f"Likeness for {c.get('name')}"
@@ -1503,7 +1542,8 @@ def build_verify_checklist(
             crit += f" matches {actor}"
         if c.get("visual_desc"):
             crit += f": {c['visual_desc']}"
-        crit += f" (use {len(c['likeness_paths'])} ref image(s))"
+        ref_count = len(c.get("likeness_paths") or []) or len(((c.get("profile") or {}).get("views") or {}))
+        crit += f" (use {ref_count} ref image(s))"
         items.append(
             {
                 "id": f"v_like_{_slug(c.get('name') or '')}",
@@ -2087,6 +2127,7 @@ def compute_from_draft(draft: dict[str, Any]) -> dict[str, Any]:
                 "action": action,
                 "dialogue": dialogue,
                 "speaker": speaker,
+                "dialogue_turns": parse_dialogue_turns(speaker, dialogue),
                 "parenthetical": parenthetical,
                 "character_ids": cast_ids,
                 "continuity_lock_ids": [lk["id"] for lk in locks],
@@ -2124,6 +2165,21 @@ def compute_from_draft(draft: dict[str, Any]) -> dict[str, Any]:
             shot["prompt_hash"] = ph
             prompts_by_shot[shot_id] = {"prompt": prompt, "prompt_hash": ph, "checklist": checklist}
             shots.append(shot)
+
+    # Story-time / time-grade progression per sequence (never overwrites explicit values).
+    from storyboard.scene_continuity import build_scene_continuity_ledger
+
+    ledger_bundle = {"sequences": {"sequences": sequences}, "shot_plan": {"shots": shots}}
+    for seq in sequences:
+        beats = build_scene_continuity_ledger(ledger_bundle, seq["id"]).get("beats") or {}
+        for shot in shots:
+            if shot.get("sequence_id") != seq["id"]:
+                continue
+            entry = beats.get(shot["id"]) or {}
+            if not str(shot.get("story_time") or "").strip() and entry.get("story_time"):
+                shot["story_time"] = entry["story_time"]
+            if not str(shot.get("time_grade") or "").strip() and entry.get("time_grade"):
+                shot["time_grade"] = entry["time_grade"]
 
     # Production board
     tod_order = cluster_pb.get("within_location_order_tod") or []

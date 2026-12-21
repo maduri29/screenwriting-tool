@@ -388,7 +388,7 @@ def merge_preserve_manual(
         prev = old_chars.get((c.get("name") or "").upper(), {})
         merged = dict(c)
         for field in (
-            "likeness_paths", "grooming_calibration_paths", "notes", "visual_desc", "likeness_actor", "actor_name", "costume_lock", "manual",
+            "likeness_paths", "grooming_calibration_paths", "profile", "notes", "visual_desc", "likeness_actor", "actor_name", "costume_lock", "manual",
             "voice", "seedance_assets",
         ):
             if prev.get(field) not in (None, "", [], {}):
@@ -492,7 +492,7 @@ def merge_preserve_manual(
                     prev.get("default_scene_heading") or prev.get("scene_heading") or ""
                 ).strip()
                 prev_source = (
-                    prev.get("source_scene_heading") or prev.get("scene_heading") or ""
+                    prev.get("source_scene_heading") or prev.get("default_scene_heading") or ""
                 ).strip()
                 # Keep a custom label only when it differs from the prior default/source slug.
                 if (

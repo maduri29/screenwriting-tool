@@ -33,6 +33,28 @@ TOKEN_PRICES: dict[str, dict[str, float]] = {
         "cached_image_input": 2.50,
         "image_output": 40.00,
     },
+    "gemini-2.5-flash": {
+        "input": 0.30,
+        "cached_input": 0.075,
+        "output": 2.50,
+    },
+    "gemini-3.5-flash-lite": {
+        "input": 0.30,
+        "cached_input": 0.03,
+        "output": 2.50,
+    },
+    "gemini-2.5-flash-image": {
+        "text_input": 0.30,
+        "image_input": 0.30,
+        "cached_image_input": 0.075,
+        "image_output": 30.00,
+    },
+    "gemini-nano-banana-3": {
+        "text_input": 1.50,
+        "image_input": 1.50,
+        "cached_image_input": 0.375,
+        "image_output": 30.00,
+    },
 }
 
 # Used only when an image response omits token usage. Such rows are clearly
@@ -272,8 +294,12 @@ def record_call(
         return None
     request_data = _jsonable(request or {})
     usage_data = usage_dict(usage if usage is not None else response)
-    if provider == "openai" and status == "completed":
-        cost = _image_cost(model, usage_data, request_data) if endpoint.startswith("images.") else _chat_cost(model, usage_data)
+    if provider in ("openai", "gemini") and status == "completed":
+        cost = (
+            _image_cost(model, usage_data, request_data)
+            if (endpoint.startswith("images.") or ":generateContent" in endpoint)
+            else _chat_cost(model, usage_data)
+        )
     elif provider == "pollinations":
         cost = {"total_usd": 0.0, "exact": True, "basis": "free_provider", "components": {}}
     elif provider == "offline":

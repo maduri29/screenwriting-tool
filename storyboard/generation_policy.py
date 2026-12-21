@@ -13,6 +13,11 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from storyboard.llm_client import (
+    DEFAULT_GEMINI_IMAGE_MODEL,
+    DEFAULT_GEMINI_TEXT_MODEL,
+    resolve_llm_provider,
+)
 from storyboard.offline_mode import offline_mode
 
 PACKAGE_DIR = Path(__file__).resolve().parent
@@ -347,7 +352,7 @@ def provider_request(
     provider = (provider_id or "openai").strip().lower()
     if provider == "openai":
         model = os.environ.get("OPENAI_IMAGE_MODEL", "gpt-image-2.5-sunburst")
-        max_chars = int(os.environ.get("OPENAI_IMAGE_PROMPT_MAX_CHARS", "12000"))
+        max_chars = int(os.environ.get("OPENAI_IMAGE_PROMPT_MAX_CHARS", "28000"))
         truncated = truncate_prompt_from_end(prompt, max_chars)
         request: dict[str, Any] = {
             "provider": "openai",
@@ -366,12 +371,31 @@ def provider_request(
         if model.startswith("gpt-image"):
             request["quality"] = os.environ.get("OPENAI_IMAGE_QUALITY", "high")
             request["output_format"] = os.environ.get("OPENAI_IMAGE_OUTPUT_FORMAT", "png")
-        if reference_count and model.startswith("gpt-image-2.5"):
+        if reference_count and model.startswith("gpt-image"):
             # High fidelity with smiling likeness portraits freezes expression every frame.
             # Default low so identity transfers without locking smile/pose; override via env.
             request["input_fidelity"] = os.environ.get(
                 "OPENAI_IMAGE_INPUT_FIDELITY", "low"
             )
+        return request
+    if provider == "gemini":
+        model = (os.environ.get("GEMINI_IMAGE_MODEL") or DEFAULT_GEMINI_IMAGE_MODEL).strip() or DEFAULT_GEMINI_IMAGE_MODEL
+        max_chars = int(os.environ.get("GEMINI_IMAGE_PROMPT_MAX_CHARS", "28000"))
+        truncated = truncate_prompt_from_end(prompt, max_chars)
+        request = {
+            "provider": "gemini",
+            "endpoint": f"models/{model}:generateContent",
+            "model": model,
+            "prompt": truncated,
+            "prompt_max_chars": max_chars,
+            "prompt_was_truncated": len(prompt) > max_chars,
+            "aspect_ratio": (os.environ.get("GEMINI_IMAGE_ASPECT_RATIO") or "16:9").strip() or "16:9",
+            "reference_count": reference_count,
+            "references_supported": True,
+        }
+        image_size = (os.environ.get("GEMINI_IMAGE_SIZE") or "").strip()
+        if image_size:
+            request["image_size"] = image_size
         return request
     if provider == "pollinations":
         text = (prompt or "cinematic film still").strip()
@@ -468,14 +492,17 @@ def verifier_request(
     if offline_mode():
         verifier_provider = "offline"
     else:
-        verifier_provider = "openai" if os.environ.get("OPENAI_API_KEY") else "unavailable"
+        verifier_provider = resolve_llm_provider()
+    if verifier_provider == "gemini":
+        verifier_model = (os.environ.get("GEMINI_VERIFY_MODEL") or DEFAULT_GEMINI_TEXT_MODEL).strip() or DEFAULT_GEMINI_TEXT_MODEL
+    else:
+        verifier_model = (os.environ.get("OPENAI_VERIFY_MODEL") or "gpt-4o-mini").strip() or "gpt-4o-mini"
     image_detail = (os.environ.get("OPENAI_VERIFY_IMAGE_DETAIL") or "high").strip().lower()
     if image_detail not in {"low", "high", "original", "auto"}:
         image_detail = "high"
     return {
         "provider": verifier_provider,
-        "model": (os.environ.get("OPENAI_VERIFY_MODEL") or "gpt-4o-mini").strip()
-        or "gpt-4o-mini",
+        "model": verifier_model,
         # Explicit high detail avoids an unstable provider default for anatomy,
         # small pseudo-text, and prop-contact checks. Projects using a vision
         # model that supports it can opt into original-resolution inspection.
@@ -513,7 +540,7 @@ def verifier_request(
                 },
             },
         },
-        "max_tokens": 2500,
+        "max_tokens": 4096 if verifier_provider == "gemini" else 2500,
         "criteria": criteria,
         "reference_count": len(roles),
         "reference_roles": roles,

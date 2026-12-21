@@ -32,6 +32,7 @@ from storyboard.generation_policy import (
     atomic_bytes,
     atomic_json,
     manifest_checklist,
+    policy_block,
     provider_request,
     receipt,
     sha256_bytes,
@@ -322,13 +323,20 @@ def _prepare_checklist_for_shot(
     return rows
 
 
+def _character_has_identity_ref(character: dict[str, Any]) -> bool:
+    if character.get("likeness_paths"):
+        return True
+    profile = character.get("profile")
+    return isinstance(profile, dict) and profile.get("status") == "approved" and bool(profile.get("views"))
+
+
 def _scope_checklist_to_active_cast(
     checklist: list[dict[str, Any]], bundle: dict[str, Any], active_ids: list[str]
 ) -> list[dict[str, Any]]:
     """Keep per-character checks only for the cast actually drawn in this beat.
 
-    Likeness checks also need a likeness photo: without one there is nothing to verify
-    against, so the check could only ever fail.
+    Likeness checks also need a likeness photo or approved profile: without one there
+    is nothing to verify against, so the check could only ever fail.
     """
     from storyboard.prepro_compute import _slug
 
@@ -336,7 +344,7 @@ def _scope_checklist_to_active_cast(
         str(c.get("id")): c for c in ((bundle.get("bible") or {}).get("characters") or []) if c.get("id")
     }
     active = set(active_ids)
-    with_photo = {cid for cid in active if (characters.get(cid) or {}).get("likeness_paths")}
+    with_photo = {cid for cid in active if _character_has_identity_ref(characters.get(cid) or {})}
     by_like_id = {f"v_like_{_slug(c.get('name') or '')}": cid for cid, c in characters.items()}
     by_wardrobe_id = {f"v_wardrobe_{cid}": cid for cid in characters}
     kept = []
@@ -611,10 +619,11 @@ def _verified_adjacent_edit_anchor(
             "compare against them"
         ),
         "path": str(path),
-        "relative_path": str(path.relative_to(root)),
+        "relative_path": path.relative_to(root).as_posix(),
         "sha256": sha256_bytes(raw),
         "size_bytes": len(raw),
         "order": 1,
+        "kind": "repair_primary",
         "anchor_shot_id": anchor_id,
         "shared_mapped_character_ids": shared,
     }
@@ -668,13 +677,57 @@ def _verified_adjacent_geography_edit_anchor(
             "people, props, gestures, or events, and run the complete verifier"
         ),
         "path": str(path),
-        "relative_path": str(path.relative_to(root)),
+        "relative_path": path.relative_to(root).as_posix(),
         "sha256": sha256_bytes(raw),
         "size_bytes": len(raw),
         "order": 1,
+        "kind": "repair_primary",
         "anchor_shot_id": anchor_id,
         "anchor_location": anchor_location or target_location,
     }
+
+
+def _role_is_identity_authority(role: str) -> bool:
+    """True only when a reference role declares positive facial identity authority."""
+    text = str(role or "").lower()
+    if not text:
+        return False
+    if "grooming calibration" in text:
+        return False
+    if "never use as face identity" in text or "use the separate likeness reference" in text:
+        return False
+    return any(
+        marker in text
+        for marker in (
+            "authoritative exact face identity",
+            "authoritative face identity",
+            "authoritative likeness",
+            "face identity",
+            "character profile",
+        )
+    )
+
+
+def _reference_kind(record: dict[str, Any]) -> str:
+    """Return canonical reference category without being fooled by negative disclaimers."""
+    explicit = str(record.get("kind") or "").strip().lower()
+    if explicit:
+        return explicit
+    role = str(record.get("role") or "").lower()
+    if "virtual try-on" in role or "wardrobe plate" in role:
+        return "wardrobe"
+    if "grooming calibration" in role:
+        return "grooming"
+    if (
+        "never use as face identity" in role
+        or "continuity-only" in role
+        or "continuity frame" in role
+        or "continuity anchor" in role
+    ):
+        return "continuity"
+    if _role_is_identity_authority(role) or "likeness" in role:
+        return "identity"
+    return "other"
 
 
 def _bounded_reference_records(
@@ -685,45 +738,36 @@ def _bounded_reference_records(
     """Fit edit and evidence inputs within the provider's hard image limit.
 
     The repair target is always first. Identity and wardrobe evidence normally
-    outrank general continuity. For a crowded frame with four or more separate
-    identity inputs, retain one accepted continuity anchor because it can carry
-    several already-correct people plus geography/wardrobe in a single slot.
+    outrank general continuity. When slots are tight in repair mode, authoritative
+    face identity portraits outrank wardrobe try-ons so faces are never starved.
+    For a crowded frame with four or more separate identity inputs, retain one
+    accepted continuity anchor because it can carry several already-correct
+    people plus geography/wardrobe in a single slot.
     """
     limit = max(1, min(int(max_refs), 10))
     if not primary:
         return list(base_records)[:limit]
+    kinds = [_reference_kind(record) for record in base_records]
+    identities = [record for record, kind in zip(base_records, kinds) if kind == "identity"]
+    wardrobes = [record for record, kind in zip(base_records, kinds) if kind == "wardrobe"]
+    groomings = [record for record, kind in zip(base_records, kinds) if kind == "grooming"]
     identity_and_wardrobe = [
         record
-        for record in base_records
-        if any(
-            marker in str(record.get("role") or "").lower()
-            for marker in (
-                "face identity",
-                "likeness",
-                "grooming calibration",
-                "virtual try-on",
-                "wardrobe plate",
-            )
-        )
+        for record, kind in zip(base_records, kinds)
+        if kind in {"identity", "wardrobe", "grooming"}
     ]
     other_evidence = [
-        record for record in base_records if record not in identity_and_wardrobe
+        record
+        for record, kind in zip(base_records, kinds)
+        if kind not in {"identity", "wardrobe", "grooming"}
     ]
-    separate_identity_count = sum(
-        1
-        for record in identity_and_wardrobe
-        if "grooming calibration" not in str(record.get("role") or "").lower()
-        and any(
-            marker in str(record.get("role") or "").lower()
-            for marker in ("face identity", "authoritative likeness")
-        )
-    )
-    if separate_identity_count >= 4:
+    if len(identities) >= 4:
         continuity_anchor = next(
             (
                 record
                 for record in other_evidence
-                if any(
+                if _reference_kind(record) == "continuity"
+                or any(
                     marker in str(record.get("role") or "").lower()
                     for marker in (
                         "accepted continuity",
@@ -736,8 +780,10 @@ def _bounded_reference_records(
         )
         if continuity_anchor is not None:
             remaining = [record for record in other_evidence if record is not continuity_anchor]
-            return [primary, continuity_anchor, *identity_and_wardrobe, *remaining][:limit]
-    return [primary, *identity_and_wardrobe, *other_evidence][:limit]
+            return [primary, continuity_anchor, *identities, *wardrobes, *groomings, *remaining][:limit]
+    if len(identity_and_wardrobe) <= max(0, limit - 1):
+        return [primary, *identity_and_wardrobe, *other_evidence][:limit]
+    return [primary, *identities, *wardrobes, *groomings, *other_evidence][:limit]
 
 
 def _identity_only_reference_records(
@@ -787,7 +833,7 @@ def _mapped_characters(bundle: dict[str, Any]) -> set[str]:
     return {
         str(character.get("id"))
         for character in ((bundle.get("bible") or {}).get("characters") or [])
-        if character.get("likeness_paths")
+        if _character_has_identity_ref(character)
     }
 
 
@@ -803,9 +849,9 @@ def _verification_non_retry_reason(
         for item in results
         if item.get("required") and item.get("pass") is not True
     }
-    roles = [str(role).lower() for role in verifier_metadata.get("reference_roles") or []]
+    roles = [str(role) for role in verifier_metadata.get("reference_roles") or []]
     has_identity_reference = any(
-        "face identity" in role or "likeness" in role for role in roles
+        _role_is_identity_authority(role) for role in roles
     )
     if "likeness" in failed_categories and not has_identity_reference:
         return "likeness_reference_missing"
@@ -979,10 +1025,11 @@ def generate_one_shot(
                     "in the repair instructions, while fixing the requested defects"
                 ),
                 "path": str(source_path),
-                "relative_path": str(source_path.relative_to(root)),
+                "relative_path": source_path.relative_to(root).as_posix(),
                 "sha256": sha256_bytes(raw),
                 "size_bytes": len(raw),
                 "order": 1,
+                "kind": "repair_primary",
             }
     repair_constraints = (
         _prior_verifier_repair_constraints(bundle, shot_id)
@@ -1006,10 +1053,11 @@ def generate_one_shot(
                     "the verifier defects listed in Repair constraints"
                 ),
                 "path": str(retry_path),
-                "relative_path": str(retry_path.relative_to(root)),
+                "relative_path": retry_path.relative_to(root).as_posix(),
                 "sha256": sha256_bytes(last_bytes),
                 "size_bytes": len(last_bytes),
                 "order": 1,
+                "kind": "repair_primary",
             }
         primary = adjacent_identity_anchor or adjacent_geography_anchor or (
             None
@@ -1085,7 +1133,16 @@ def generate_one_shot(
                 "wardrobe, location, lighting, screen direction, and composition; update only "
                 "what the current beat production brief requires."
             )
-        working_prompt = base_prompt + ("\n\nREPAIR MODE\n" + "\n\n".join(repair_parts) if repair_parts else "")
+        if repair_parts:
+            repair_section = "\n\nREPAIR MODE\n" + "\n\n".join(repair_parts)
+            policy_marker = policy_block()
+            if policy_marker and policy_marker in base_prompt:
+                head, tail = base_prompt.split(policy_marker, 1)
+                working_prompt = head + repair_section + policy_marker + tail
+            else:
+                working_prompt = base_prompt + repair_section
+        else:
+            working_prompt = base_prompt
         started_at = utc_now()
         verifier_metadata = verifier_request(checklist, reference_roles)
         receipt_path = root / "shots" / shot_id / "generation_receipts" / f"attempt_{attempt:02d}.json"
@@ -1397,9 +1454,27 @@ def generate_one_shot(
                 atomic_json(receipt_path, attempt_receipt)
             break
         if non_retry_reason:
-            for s in shots:
-                if s["id"] == shot_id:
-                    s["status"] = "pending_review"
+            candidate_bytes = last_bytes if last_bytes else img
+            if candidate_bytes:
+                with _acceptance_lock(root, shot_id):
+                    superseded_by_concurrent_acceptance = _concurrent_acceptance(
+                        selected_output, starting_selected_fingerprint
+                    )
+                    if superseded_by_concurrent_acceptance is None:
+                        pending = root / "shots" / shot_id / "pending.png"
+                        atomic_bytes(pending, candidate_bytes)
+                        for s in shots:
+                            if s["id"] == shot_id:
+                                s["status"] = "pending_review"
+                if superseded_by_concurrent_acceptance is not None:
+                    attempt_receipt["status"] = "superseded_by_concurrent_acceptance"
+                    attempt_receipt["concurrency_guard"] = superseded_by_concurrent_acceptance
+                    attempt_receipt["retry_policy"]["decision"] = "skip_concurrent_acceptance"
+                    atomic_json(receipt_path, attempt_receipt)
+            else:
+                for s in shots:
+                    if s["id"] == shot_id:
+                        s["status"] = "pending_review"
             break
         repair_constraints = [
             f"- {it.get('category')}: {it.get('notes') or it.get('criterion')}"
@@ -1514,3 +1589,36 @@ def generate_one_shot(
         attempts=[f"attempt_{row['attempt']:02d}" for row in report.get("attempts") or []],
     )
     return report
+
+
+def generate_batch(
+    project_id: str,
+    shot_ids: list[str] | None = None,
+    *,
+    two_wave: bool = False,
+    **kwargs: Any,
+) -> list[dict[str, Any]]:
+    """Generate several beats sequentially via ``generate_one_shot``.
+
+    With ``two_wave=True`` anchors/milestones (wave 1) render before fill-in beats
+    (wave 2) using ``plan_generation_waves``; otherwise script order is kept.
+    """
+    bundle = read_bundle(project_id)
+    all_shots = list((bundle.get("shot_plan") or {}).get("shots") or [])
+    wanted = set(shot_ids) if shot_ids else None
+    shots = [s for s in all_shots if wanted is None or s.get("id") in wanted]
+    order = [str(s.get("id")) for s in shots]
+    if two_wave and shots:
+        from storyboard.scene_continuity import (
+            build_scene_continuity_ledger,
+            plan_generation_waves,
+        )
+
+        ledger: dict[str, Any] = {"silent_entities": [], "beats": {}}
+        for seq_id in dict.fromkeys(str(s.get("sequence_id") or "") for s in shots):
+            part = build_scene_continuity_ledger(bundle, seq_id)
+            ledger["silent_entities"].extend(part.get("silent_entities") or [])
+            ledger["beats"].update(part.get("beats") or {})
+        waves = plan_generation_waves(shots, ledger)
+        order = [*waves["wave_1"], *waves["wave_2"]]
+    return [generate_one_shot(project_id, sid, **kwargs) for sid in order]

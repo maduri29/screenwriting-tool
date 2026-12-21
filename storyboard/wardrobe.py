@@ -221,8 +221,10 @@ def reconcile_generated_assets(project_id: str, bundle: dict[str, Any]) -> dict[
             assignment = dict(value or {})
             current = by_id.get(str(assignment.get("wardrobe_id") or ""))
             manual = manual_by_description.get(normalize((current or {}).get("garment_description")))
+            collapsed = False
             if current and manual and current.get("source") not in {"manual", "upload"}:
                 assignment["wardrobe_id"] = manual["id"]
+                collapsed = True
             key = _tryon_key(cid, str(assignment.get("wardrobe_id") or ""), assignment.get("layer_variation") or "")
             rel = f"wardrobe/tryons/{key}.png"
             if (root / rel).is_file():
@@ -241,6 +243,9 @@ def reconcile_generated_assets(project_id: str, bundle: dict[str, Any]) -> dict[
                         }
                     )
                     tryon_keys.add(key)
+            elif collapsed:
+                assignment.pop("tryon_path", None)
+                assignment["tryon_status"] = "pending"
             assignments[cid] = assignment
         seq["wardrobe_assignments"] = assignments
 
@@ -618,9 +623,14 @@ def generate_tryon_image(project_id: str, bundle: dict[str, Any], sequence_id: s
     cached = next((row for row in (wardrobe.get("tryons") or []) if row.get("key") == key and row.get("status") == "ready"), None)
     if cached and not force and (assets_dir(project_id) / str(cached.get("path"))).is_file():
         return assign_item(out, sequence_id, character_id, wid, assignment.get("layer_variation") or ""), {"status": "cached", **cached}
-    likeness = next((p for p in (char.get("likeness_paths") or []) if (assets_dir(project_id) / str(p)).is_file()), None)
+    from storyboard.character_profiles import approved_profile_primary_path
+
+    likeness = approved_profile_primary_path(project_id, char) or next(
+        (p for p in (char.get("likeness_paths") or []) if (assets_dir(project_id) / str(p)).is_file()),
+        None,
+    )
     if not likeness:
-        raise ValueError(f"Add a likeness image for {char.get('name') or character_id} before virtual try-on.")
+        raise ValueError(f"Add a likeness image or approved profile for {char.get('name') or character_id} before virtual try-on.")
     if not item.get("image_path") or not (assets_dir(project_id) / str(item["image_path"])).is_file():
         raise ValueError("Generate or upload the selected wardrobe item image before virtual try-on.")
     refs = [(assets_dir(project_id) / str(likeness)).read_bytes()]

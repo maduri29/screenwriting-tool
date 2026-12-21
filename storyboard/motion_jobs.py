@@ -89,7 +89,7 @@ def create_job(project_id: str, beat_ids: list[str], *, overrides: dict[str, str
                auto_approve: bool = False, max_usd: float | None = None, estimate_usd: float | None = None) -> dict[str, Any]:
     if active_job(project_id):
         raise RuntimeError("A motion job is already running for this project; cancel it or wait.")
-    cap = min(float(max_usd), env_max_usd()) if max_usd else env_max_usd()
+    cap = min(float(max_usd), env_max_usd()) if max_usd is not None else env_max_usd()
     job = {
         "job_id": "motion_" + uuid.uuid4().hex[:16],
         "project_id": project_id,
@@ -157,9 +157,19 @@ def run_job(project_id: str, job_id: str) -> dict[str, Any]:
             break
         try:
             next_cost = float(estimate(project_id, [beat_id])["totals"]["estimated_usd"])
-        except Exception:  # noqa: BLE001 - estimation problems surface in render_beat
-            next_cost = 0.0
-        if _spent(project_id, run_id) + next_cost > float(job.get("max_usd") or env_max_usd()):
+        except Exception as exc:  # noqa: BLE001 - fail closed when cost cannot be estimated
+            log.warning("motion beat %s cost estimate failed: %s", beat_id, exc)
+            job = _update(
+                project_id,
+                job_id,
+                failed={**(job.get("failed") or {}), beat_id: f"estimate failed: {exc}"[:500]},
+                current=None,
+                spent_usd=round(_spent(project_id, run_id), 4),
+            )
+            final = "budget_stopped"
+            break
+        max_cap = float(job["max_usd"]) if job.get("max_usd") is not None else env_max_usd()
+        if _spent(project_id, run_id) + next_cost > max_cap:
             final = "budget_stopped"
             break
         job = _update(project_id, job_id, current=beat_id)

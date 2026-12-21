@@ -1,0 +1,331 @@
+"""Offline unit tests for Character Profile Generation and pipeline integration."""
+from __future__ import annotations
+
+import io
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from fastapi.testclient import TestClient
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from server import app
+from storyboard.character_profiles import (
+    approve_character_profile,
+    delete_character_profile,
+    generate_character_profile,
+    is_profile_stale,
+    select_character_profile_view,
+)
+from storyboard.generation_pipeline import _mapped_characters, _scope_checklist_to_active_cast
+from storyboard.image_providers import load_generation_reference_records
+from storyboard.prepro_store import merge_preserve_manual, write_bundle
+from storyboard.wardrobe import ensure_wardrobe_catalog, generate_tryon_image
+from writing.draft_store import write_draft
+
+
+def _png_bytes(color: tuple[int, int, int] = (90, 120, 150)) -> bytes:
+    img = Image.new("RGB", (64, 64), color)
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    # Pad image payload safely past the 1 KB _usable_file threshold while remaining valid PNG.
+    data = buf.getvalue()
+    if len(data) <= 1024:
+        img = Image.new("RGB", (512, 512), color)
+        # Add subtle pixel variation so PNG compression stays > 1 KB.
+        for i in range(0, 512, 4):
+            img.putpixel((i, i), ((color[0] + i) % 255, (color[1] + i * 3) % 255, color[2]))
+        buf = io.BytesIO()
+        img.save(buf, format="PNG")
+        data = buf.getvalue()
+    return data
+
+
+def _sample_bundle(*, with_likeness: bool = True) -> dict:
+    return {
+        "bible": {
+            "characters": [
+                {
+                    "id": "char_maya",
+                    "name": "MAYA",
+                    "likeness_paths": ["likeness/char_maya/source.png"] if with_likeness else [],
+                    "likeness_actor": "Actor Maya",
+                    "visual_desc": "",
+                    "script_desc": "Early 30s detective with dark wavy hair.",
+                    "notes": "Calm, observant",
+                }
+            ],
+            "locations": [],
+        },
+        "sequences": {
+            "sequences": [
+                {
+                    "id": "seq_1",
+                    "scene_heading": "INT. DINER - DAY",
+                    "character_ids": ["char_maya"],
+                    "costume_lock": {"char_maya": "Olive coat"},
+                }
+            ]
+        },
+        "shot_plan": {
+            "shots": [
+                {
+                    "id": "beat_001",
+                    "sequence_id": "seq_1",
+                    "beat_order": 1,
+                    "character_ids": ["char_maya"],
+                    "shot_size": "MS",
+                    "angle": "eye-level",
+                    "coverage": "single",
+                    "action": "MAYA enters the diner.",
+                }
+            ]
+        },
+        "aesthetic": {},
+    }
+
+
+def _fake_verify_pass(checklist, prompt, image_bytes, reference_records=None):
+    return (
+        [{**row, "pass": True, "notes": "ok"} for row in checklist],
+        {"status": "completed", "model": "gpt-4o-mini"},
+    )
+
+
+class CharacterProfileUnitTests(unittest.TestCase):
+    def test_photo_anchored_generates_three_views_and_stays_pending_review(self) -> None:
+        bundle = _sample_bundle(with_likeness=True)
+        raw_src = _png_bytes((40, 80, 120))
+        gen_calls: list[tuple[str, int]] = []
+
+        def fake_gen(prompt, refs=None, *, preferred=None, project_id=None, shot_id=None, allow_cursor=True):
+            gen_calls.append((str(shot_id), len(refs or [])))
+            return _png_bytes((120, 140, 160)), "openai", []
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "likeness/char_maya").mkdir(parents=True)
+            (root / "likeness/char_maya/source.png").write_bytes(raw_src)
+
+            with (
+                patch("storyboard.character_profiles.assets_dir", return_value=root),
+                patch("storyboard.character_profiles.offline_mode", return_value=False),
+                patch("storyboard.image_providers.generate_with_fallback", side_effect=fake_gen),
+                patch("storyboard.image_providers.vision_verify_with_receipt", side_effect=_fake_verify_pass),
+                patch.dict("os.environ", {"OPENAI_API_KEY": ""}, clear=False),
+            ):
+                updated, result = generate_character_profile("proj_1", bundle, "char_maya", mode="auto")
+
+                self.assertEqual(result["mode"], "photo_anchored")
+                self.assertEqual(result["status"], "pending_review")
+                self.assertEqual(len(gen_calls), 3)
+                # front gets source photo (1 ref); three_quarter gets source+front (2); profile gets source+front+3/4 (3)
+                self.assertEqual([c[1] for c in gen_calls], [1, 2, 3])
+                char = updated["bible"]["characters"][0]
+                profile = char["profile"]
+                self.assertEqual(profile["status"], "pending_review")
+                self.assertIsNone(profile["approved_at"])
+                for view in ("front", "three_quarter", "profile"):
+                    self.assertTrue((root / f"profiles/char_maya/{view}.png").is_file())
+                    self.assertTrue(profile["views"][view]["verified"])
+                self.assertFalse(is_profile_stale("proj_1", char))
+
+                # Changing the likeness photo marks the photo-anchored profile stale.
+                (root / "likeness/char_maya/source.png").write_bytes(_png_bytes((200, 30, 30)))
+                self.assertTrue(is_profile_stale("proj_1", char))
+
+    def test_script_to_face_chains_views_and_requires_front_first(self) -> None:
+        bundle = _sample_bundle(with_likeness=False)
+        gen_calls: list[tuple[str, int]] = []
+
+        def fake_gen(prompt, refs=None, *, preferred=None, project_id=None, shot_id=None, allow_cursor=True):
+            gen_calls.append((str(shot_id), len(refs or [])))
+            return _png_bytes((150, 110, 90)), "openai", []
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with (
+                patch("storyboard.character_profiles.assets_dir", return_value=root),
+                patch("storyboard.character_profiles.offline_mode", return_value=False),
+                patch("storyboard.image_providers.generate_with_fallback", side_effect=fake_gen),
+                patch("storyboard.image_providers.vision_verify_with_receipt", side_effect=_fake_verify_pass),
+                patch.dict("os.environ", {"OPENAI_API_KEY": ""}, clear=False),
+            ):
+                with self.assertRaises(ValueError):
+                    generate_character_profile(
+                        "proj_1", bundle, "char_maya", mode="script_to_face", views=["profile"]
+                    )
+                updated, result = generate_character_profile("proj_1", bundle, "char_maya", mode="auto")
+                self.assertEqual(result["mode"], "script_to_face")
+                self.assertEqual([c[1] for c in gen_calls], [0, 1, 2])
+                # Unapproved profile is not selected for storyboard generation yet.
+                self.assertIsNone(
+                    select_character_profile_view(
+                        "proj_1",
+                        updated["bible"]["characters"][0],
+                        updated["shot_plan"]["shots"][0],
+                    )
+                )
+
+    def test_single_view_regen_preserves_other_views_and_approval_backfills_visual_desc(self) -> None:
+        bundle = _sample_bundle(with_likeness=False)
+        img_a = _png_bytes((10, 120, 40))
+        img_b = _png_bytes((20, 140, 200))
+        counter = {"n": 0}
+
+        def fake_gen(prompt, refs=None, *, preferred=None, project_id=None, shot_id=None, allow_cursor=True):
+            counter["n"] += 1
+            return (img_b if "profile" in str(shot_id) and counter["n"] > 3 else img_a), "openai", []
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with (
+                patch("storyboard.character_profiles.assets_dir", return_value=root),
+                patch("storyboard.character_profiles.offline_mode", return_value=False),
+                patch("storyboard.image_providers.generate_with_fallback", side_effect=fake_gen),
+                patch("storyboard.image_providers.vision_verify_with_receipt", side_effect=_fake_verify_pass),
+                patch.dict("os.environ", {"OPENAI_API_KEY": ""}, clear=False),
+            ):
+                b1, _ = generate_character_profile("proj_1", bundle, "char_maya", mode="script_to_face")
+                front_sha = b1["bible"]["characters"][0]["profile"]["views"]["front"]["sha256"]
+                b2, _ = generate_character_profile(
+                    "proj_1", b1, "char_maya", mode="script_to_face", views=["profile"]
+                )
+                self.assertEqual(
+                    b2["bible"]["characters"][0]["profile"]["views"]["front"]["sha256"],
+                    front_sha,
+                )
+                self.assertEqual(
+                    set(b2["bible"]["characters"][0]["profile"]["views"].keys()),
+                    {"front", "three_quarter", "profile"},
+                )
+
+                b3, approved = approve_character_profile("proj_1", b2, "char_maya")
+                self.assertEqual(approved["status"], "approved")
+                char = b3["bible"]["characters"][0]
+                self.assertEqual(char["profile"]["status"], "approved")
+                self.assertTrue(char["visual_desc"])
+
+                # Survives recompute merge_preserve_manual.
+                recomputed = _sample_bundle(with_likeness=False)
+                merged = merge_preserve_manual(b3, recomputed)
+                self.assertEqual(merged["bible"]["characters"][0]["profile"]["status"], "approved")
+
+    def test_angle_matched_selection_and_pipeline_integration(self) -> None:
+        bundle = _sample_bundle(with_likeness=False)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with (
+                patch("storyboard.character_profiles.assets_dir", return_value=root),
+                patch("storyboard.prepro_store.assets_dir", return_value=root),
+                patch("storyboard.character_profiles.offline_mode", return_value=False),
+                patch("storyboard.image_providers.generate_with_fallback", return_value=(_png_bytes(), "openai", [])),
+                patch("storyboard.image_providers.vision_verify_with_receipt", side_effect=_fake_verify_pass),
+                patch.dict("os.environ", {"OPENAI_API_KEY": ""}, clear=False),
+            ):
+                b1, _ = generate_character_profile("proj_1", bundle, "char_maya", mode="script_to_face")
+                b2, _ = approve_character_profile("proj_1", b1, "char_maya")
+                char = b2["bible"]["characters"][0]
+
+                # Angle routing
+                self.assertEqual(
+                    select_character_profile_view("proj_1", char, {"angle": "profile", "shot_size": "MS"}),
+                    ("profiles/char_maya/profile.png", "profile"),
+                )
+                self.assertEqual(
+                    select_character_profile_view("proj_1", char, {"angle": "eye-level", "shot_size": "CU"}),
+                    ("profiles/char_maya/front.png", "front"),
+                )
+                self.assertEqual(
+                    select_character_profile_view("proj_1", char, {"angle": "eye-level", "shot_size": "MS"}),
+                    ("profiles/char_maya/three_quarter.png", "three_quarter"),
+                )
+
+                # Integrated into reference loader, mapped check, checklist scoping, and wardrobe try-on
+                refs = load_generation_reference_records(
+                    "proj_1",
+                    b2,
+                    {"id": "beat_001", "sequence_id": "seq_1", "shot_size": "MS", "angle": "eye-level", "character_ids": ["char_maya"]},
+                    semantic_plan={"active_character_ids": ["char_maya"]},
+                )
+                self.assertEqual(len(refs), 1)
+                self.assertEqual(refs[0]["relative_path"], "profiles/char_maya/three_quarter.png")
+                self.assertIn("approved neutral three_quarter character profile", refs[0]["role"])
+                self.assertIn("char_maya", _mapped_characters(b2))
+
+                scoped = _scope_checklist_to_active_cast(
+                    [{"id": "v_like_maya", "category": "likeness", "required": True}],
+                    b2,
+                    ["char_maya"],
+                )
+                self.assertEqual(len(scoped), 1)
+
+                # Wardrobe try-on uses approved front profile even with no likeness_paths
+                b_ward = ensure_wardrobe_catalog(b2)
+                b_ward["wardrobe"]["items"][0]["image_path"] = "wardrobe/items/w1.png"
+                (root / "wardrobe/items").mkdir(parents=True)
+                (root / "wardrobe/items/w1.png").write_bytes(_png_bytes((30, 30, 30)))
+                b_ward, tryon_res = generate_tryon_image("proj_1", b_ward, "seq_1", "char_maya")
+                self.assertEqual(tryon_res["status"], "ready")
+
+                # Delete clears metadata & files
+                b_del = delete_character_profile("proj_1", b2, "char_maya")
+                self.assertNotIn("profile", b_del["bible"]["characters"][0])
+                self.assertFalse((root / "profiles/char_maya").exists())
+
+    def test_offline_mode_and_api_routes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            data_dir = Path(tmp)
+            pid = "profile-test-01"
+            with (
+                patch("writing.draft_store.DRAFT_DIR", data_dir),
+                patch("storyboard.prepro_store.DRAFT_DIR", data_dir),
+                patch.dict("os.environ", {"SCRIPTBOX_OFFLINE": "1"}, clear=False),
+            ):
+                write_draft(
+                    pid,
+                    {
+                        "title": "Profile Test",
+                        "beats": [
+                            {"type": "scene", "text": "INT. OFFICE - DAY"},
+                            {"type": "action", "text": "MAYA waits at the desk."},
+                        ],
+                    },
+                )
+                bundle = _sample_bundle(with_likeness=False)
+                write_bundle(pid, bundle)
+
+                client = TestClient(app)
+                gen = client.post(
+                    f"/api/prepro/character/profile/generate?project_id={pid}&character_id=char_maya",
+                    json={"mode": "auto"},
+                )
+                self.assertEqual(gen.status_code, 200, gen.text)
+                payload = gen.json()
+                self.assertEqual(payload["profile"]["status"], "pending_review")
+                self.assertEqual(payload["profile"]["mode"], "script_to_face")
+                self.assertEqual(set(payload["profile"]["view_urls"].keys()), {"front", "three_quarter", "profile"})
+                self.assertFalse(payload["profile"]["views"]["front"]["verified"])
+
+                app_res = client.post(
+                    f"/api/prepro/character/profile/approve?project_id={pid}&character_id=char_maya",
+                )
+                self.assertEqual(app_res.status_code, 200, app_res.text)
+                self.assertEqual(app_res.json()["profile"]["status"], "approved")
+
+                del_res = client.delete(
+                    f"/api/prepro/character/profile?project_id={pid}&character_id=char_maya",
+                )
+                self.assertEqual(del_res.status_code, 200, del_res.text)
+                self.assertIsNone(del_res.json()["character"].get("profile"))
+
+
+if __name__ == "__main__":
+    unittest.main()
