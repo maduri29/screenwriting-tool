@@ -56,16 +56,8 @@ def _extract_model_dict(model: Any, variables: list[Any]) -> dict[str, str]:
     return {str(v): str(model.eval(v, model_completion=True)) for v in variables}
 
 
-def _check_r1_reconciler_lease_exclusivity() -> dict[str, Any]:
-    """R1: Faithfully models acquire_pilot_reconciler_lease (review_checkpoint.py:920-929).
-
-    Run A holds an active lease acquired at t=0 with stored ttl_seconds = ttl_a.
-    At t=elapsed (0 <= elapsed < ttl_a), Run B (run_b != run_a) calls
-    acquire_pilot_reconciler_lease(..., run_id='run_b', ttl_seconds=ttl_b).
-
-    Line 923 compares stored acquired_at against now - timedelta(seconds=ttl_seconds),
-    using caller Run B's ttl_b instead of the stored lease['ttl_seconds'] (ttl_a).
-    """
+def _check_r1_reconciler_lease_exclusivity(*, regress: bool = False) -> dict[str, Any]:
+    """A second caller cannot shorten an active reconciler lease."""
     s = Solver()
     ttl_a = Int("ttl_a")
     ttl_b = Int("ttl_b")
@@ -80,8 +72,7 @@ def _check_r1_reconciler_lease_exclusivity() -> dict[str, Any]:
     # True exclusivity invariant: Run A's lease is active whenever elapsed < stored ttl_a.
     run_a_still_valid = elapsed < ttl_a
 
-    # Exact code at review_checkpoint.py:920-929: compares acquired_at (0) >= elapsed - ttl_b
-    caller_active_check = 0 >= elapsed - ttl_b
+    caller_active_check = 0 >= elapsed - (ttl_b if regress else ttl_a)
     run_b_acquired = Or(Not(caller_active_check), same_owner)
 
     # Property violation: Run B acquires while Run A's stored TTL has not expired
@@ -125,16 +116,8 @@ def _check_r1_reconciler_lease_exclusivity() -> dict[str, Any]:
     }
 
 
-def _check_r2_generation_permit_reap_ttl_isolation() -> dict[str, Any]:
-    """R2: Faithfully models _reap_generation_permits (review_checkpoint.py:791-799) and
-    acquire_pilot_generation_permit (lines 828-847).
-
-    Holders do not record their own ttl_seconds. When Holder A holds an active permit
-    acquired under ttl_a=1200 and Caller B calls acquire_pilot_generation_permit with
-    a shorter ttl_b (or release_pilot_generation_permit with ttl_b <= 0, since release
-    lacks the positivity check at line 812), _reap_generation_permits uses caller B's
-    ttl_b and prematurely evicts Holder A's live permit, allowing live_holders > cap.
-    """
+def _check_r2_generation_permit_reap_ttl_isolation(*, regress: bool = False) -> dict[str, Any]:
+    """Each generation holder retains its own expiry."""
     s = Solver()
     pool_cap = Int("pool_cap")
     ttl_a = Int("ttl_a")
@@ -150,8 +133,7 @@ def _check_r2_generation_permit_reap_ttl_isolation() -> dict[str, Any]:
     s.add(pool_cap == 1)
     holder_a_still_valid = elapsed < ttl_a
 
-    # Exact code at review_checkpoint.py:794-798: cutoff = now - ttl_b; keep iff acquired_at >= cutoff
-    holder_a_survives_reap = 0 >= elapsed - ttl_b
+    holder_a_survives_reap = 0 >= elapsed - (ttl_b if regress else ttl_a)
     holders_after_reap = If(holder_a_survives_reap, 1, 0)
     holder_b_acquired = holders_after_reap < pool_cap
     # Actual live (unexpired under their own TTL) permits concurrently issued
@@ -632,6 +614,8 @@ def run_all() -> list[dict[str, Any]]:
 def run_mutation_self_checks() -> list[dict[str, Any]]:
     """Prove every passing Z3 check fails when its guarded invariant is broken."""
     cases = [
+        ("R1_regression", "caller_lease_ttl", _check_r1_reconciler_lease_exclusivity(regress=True)),
+        ("R2_regression", "caller_permit_ttl", _check_r2_generation_permit_reap_ttl_isolation(regress=True)),
         ("R3_mut", "drop_max_permits_cap", _check_r3_permit_pool_cap_and_adaptive_bounds(mutate_drop_max_cap=True)),
         ("R3b_mut", "drop_permit_backoff", _check_r3_permit_pool_cap_and_adaptive_bounds(mutate_drop_backoff=True)),
         ("R4_mut", "allow_non_owner_lease_release", _check_r4_pilot_init_non_resettable_and_owner_release(mutate_allow_non_owner_release=True)),

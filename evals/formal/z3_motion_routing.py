@@ -95,6 +95,7 @@ def _extract_model_dict(model: Any, variables: list[Any], *, enum_maps: dict[str
 def _build_select_audio_mode_model(
     s: Solver,
     *,
+    allow_offscreen_swap: bool = False,
     mutate_drop_swap_lang_gate: bool = False,
 ) -> dict[str, Any]:
     """Exact symbolic encoding of storyboard/video_prompt_compiler.py:select_audio_mode (lines 118-154)."""
@@ -132,7 +133,7 @@ def _build_select_audio_mode_model(
     req_swap_branch = (
         MODE_SWAP
         if mutate_drop_swap_lang_gate
-        else If(swap_ok, MODE_SWAP, MODE_OVERLAY)
+        else If(And(swap_ok, Or(allow_offscreen_swap, Not(not_on_screen))), MODE_SWAP, MODE_OVERLAY)
     )
 
     # Exact branch order of select_audio_mode lines 119-154
@@ -261,17 +262,11 @@ def _check_v1_audio_mode_language_and_ambient_gates(
     }
 
 
-def _check_v2_audio_mode_swap_onscreen_guard() -> dict[str, Any]:
-    """V2: Whenever select_audio_mode returns 'swap', the speaker should be on screen
-    (not is_off_screen_line and not excluded from active character IDs).
-
-    Real code (video_prompt_compiler.py:142-145) checks swap_supported(language)
-    but bypasses the off-screen and in-frame guards for override='swap' and
-    default_audio_mode='swap'."""
+def _check_v2_audio_mode_swap_onscreen_guard(*, regress: bool = False) -> dict[str, Any]:
+    """Explicit and default swap require an on-screen speaker."""
     s = Solver()
-    v = _build_select_audio_mode_model(s)
+    v = _build_select_audio_mode_model(s, allow_offscreen_swap=regress)
 
-    # Prefer simplest readable counterexample: off-screen speaker with override="swap"
     s.add(And(v["mode"] == MODE_SWAP, v["not_on_screen"]))
     witness_vars = [
         v["has_dialogue"], v["has_voice"], v["sts_ok"], v["speaks_ok"],
@@ -418,12 +413,8 @@ def _check_v3_clip_duration_and_timeline_clip_bounds(
     }
 
 
-def _check_v4_subtitle_window_bounds_and_trim_agreement() -> dict[str, Any]:
-    """V4: subtitle_window (motion_edit.py:177-190) should satisfy
-    start >= trim_in_s, end <= duration_s - trim_out_s, end <= duration_s,
-    and agree with timeline's clamped trims (lines 220-221).
-
-    Real code computes end_cap = max(0.5, duration_s - trim_out_s) and uses unclamped trims."""
+def _check_v4_subtitle_window_bounds_and_trim_agreement(*, regress: bool = False) -> dict[str, Any]:
+    """Displayed subtitles stay within both duration and effective timeline trims."""
     s = Solver()
     duration_s = Real("duration_s")
     trim_in_s = Real("trim_in_s")
@@ -439,11 +430,14 @@ def _check_v4_subtitle_window_bounds_and_trim_agreement() -> dict[str, Any]:
     s.add(sub_end_in >= 0, sub_end_in <= 30)
 
     # Exact encoding of subtitle_window lines 182-190 (custom mode)
-    start_floor = trim_in_s
+    start_floor = If(trim_in_s <= duration_s - 0.5, trim_in_s, If(duration_s > 0.5, duration_s - 0.5, 0))
     end_cap = Real("end_cap")
     start = Real("start")
     end = Real("end")
-    s.add(end_cap == If(duration_s - trim_out_s >= 0.5, duration_s - trim_out_s, 0.5))
+    available = duration_s - start_floor - 0.5
+    trim_out = If(available <= 0, 0, If(trim_out_s <= available, trim_out_s, available))
+    legacy_end = If(duration_s - trim_out_s >= 0.5, duration_s - trim_out_s, 0.5)
+    s.add(end_cap == (legacy_end if regress else duration_s - trim_out))
     s.add(start == If(sub_start_in >= start_floor, sub_start_in, start_floor))
     s.add(end == If(sub_end_in <= end_cap, sub_end_in, end_cap))
     shown = end - start >= 0.3
@@ -457,9 +451,9 @@ def _check_v4_subtitle_window_bounds_and_trim_agreement() -> dict[str, Any]:
     s.add(tl_trim_out == If(trim_out_s <= max_out, trim_out_s, max_out))
 
     viol_exceeds_dur = And(shown, end > duration_s)
-    viol_exceeds_trimmed_end = And(shown, end > duration_s - trim_out_s)
+    viol_exceeds_trimmed_end = And(shown, end > duration_s - trim_out)
     viol_exceeds_tl_end = And(shown, end > duration_s - tl_trim_out)
-    viol_before_trim_in = And(shown, start < trim_in_s)
+    viol_before_trim_in = And(shown, start < tl_trim_in)
 
     s.add(Or(viol_exceeds_dur, viol_exceeds_trimmed_end, viol_exceeds_tl_end, viol_before_trim_in))
     witness_vars = [
@@ -501,13 +495,10 @@ def _check_v4_subtitle_window_bounds_and_trim_agreement() -> dict[str, Any]:
 
 def _check_v5_clean_plate_geometry_and_verification_gate(
     *,
+    regress: bool = False,
     mutate_drop_text_check: bool = False,
 ) -> dict[str, Any]:
-    """V5: clean_plate.make_clean_plate (line 124) should never accept an edited clean plate
-    unless BOTH text_present is explicitly False AND faces_intact is explicitly True.
-
-    Real code uses `check.get("text_present") is False and check.get("faces_intact", True) is not False`,
-    which fails open when faces_intact is missing, None, or malformed (e.g. 'false')."""
+    """Accept a masked edit only with explicit text absence and face integrity."""
     s = Solver()
     # --- Part A: band_fraction clamp (clean_plate.py:29-30) ---
     raw_frac = Real("raw_frac")
@@ -529,8 +520,8 @@ def _check_v5_clean_plate_geometry_and_verification_gate(
     if mutate_drop_text_check:
         s.add(text_ok == True)  # noqa: E712
 
-    # Exact code: check.get("faces_intact", True) is not False
-    faces_ok_code = faces_intact != CHK_FALSE
+    # Missing verification fields fail closed.
+    faces_ok_code = (faces_intact != CHK_FALSE) if regress else (faces_intact == CHK_TRUE)
     accepted_masked_edit = Bool("accepted_masked_edit")
     s.add(accepted_masked_edit == And(Not(offline), has_key, Not(api_err), text_ok, faces_ok_code))
 
@@ -593,6 +584,9 @@ def run_all() -> list[dict[str, Any]]:
 def run_mutation_self_checks() -> list[dict[str, Any]]:
     """Prove every passing Z3 check fails when its guarded invariant is broken."""
     cases = [
+        ("V2_regression", "swap_offscreen", _check_v2_audio_mode_swap_onscreen_guard(regress=True)),
+        ("V4_regression", "unclamped_end_floor", _check_v4_subtitle_window_bounds_and_trim_agreement(regress=True)),
+        ("V5_regression", "accept_missing_face_check", _check_v5_clean_plate_geometry_and_verification_gate(regress=True)),
         ("V1_mut", "drop_swap_lang_gate_on_requested_swap", _check_v1_audio_mode_language_and_ambient_gates(mutate_drop_swap_lang_gate=True)),
         ("V3_mut_dur", "drop_clip_duration_upper_clamp", _check_v3_clip_duration_and_timeline_clip_bounds(mutate_drop_upper_clamp=True)),
         ("V3_mut_trim", "drop_timeline_trim_out_clamp", _check_v3_clip_duration_and_timeline_clip_bounds(mutate_drop_trim_out_clamp=True)),

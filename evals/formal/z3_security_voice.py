@@ -83,15 +83,8 @@ def _extract_model_dict(model: Any, variables: list[Any]) -> dict[str, str]:
     return {str(v): str(model.eval(v, model_completion=True)) for v in variables}
 
 
-def _check_s1_biometric_consent_strict_true(*, fix_use_is_true: bool = False) -> dict[str, Any]:
-    """S1: Models storyboard/voice_registry.py:_consent_record (144-154).
-
-    Current code checks `if not consent.get("confirmed") or len(name) < 2:`
-    using Python truthiness instead of strict `consent.get("confirmed") is True`.
-    Non-boolean truthy inputs such as "false", "0", 1, or [False] pass the gate
-    and allow create_voice(..., source="clone") to persist consent.json and
-    invoke ElevenLabs voice cloning.
-    """
+def _check_s1_biometric_consent_strict_true(*, regress: bool = False) -> dict[str, Any]:
+    """Only literal boolean true confirms consent."""
     s = Solver()
     val_kind = Int("confirmed_kind")
     s.add(val_kind >= VAL_BOOL_TRUE, val_kind <= VAL_LIST_NONEMPTY)
@@ -106,7 +99,7 @@ def _check_s1_biometric_consent_strict_true(*, fix_use_is_true: bool = False) ->
         val_kind == VAL_LIST_NONEMPTY,
     )
 
-    gate_check = is_bool_true if fix_use_is_true else is_python_truthy
+    gate_check = is_python_truthy if regress else is_bool_true
     clone_allowed = Bool("clone_allowed")
     s.add(clone_allowed == And(gate_check, name_len >= 2))
 
@@ -221,19 +214,8 @@ def _check_s2_remote_delete_before_local_delete(*, mutate_local_first: bool = Fa
     }
 
 
-def _check_s3_ssrf_guard_and_redirects() -> dict[str, Any]:
-    """S3: Models storyboard/image_search.py:_host_is_public (148-171) and
-    download_public_image (174-210).
-
-    Faithfully reflects Python 3.14 ipaddress flags and urllib.request.urlopen's
-    default HTTPRedirectHandler behavior:
-      - Hop 1: scheme must be http/https and _host_is_public(host) must pass.
-      - _host_is_public returns True when getaddrinfo returns [] (loop runs 0 times).
-      - _host_is_public checks is_private/loopback/link_local/reserved/multicast/unspecified,
-        which blocks ::ffff:127.0.0.1 in Python 3.14 but allows CGNAT 100.64.0.1 (is_global=False).
-      - Hop 2 (HTTP 301/302/303/307/308 redirect): urlopen follows Location directly
-        without re-running _host_is_public or scheme validation.
-    """
+def _check_s3_ssrf_guard_and_redirects(*, regress: bool = False) -> dict[str, Any]:
+    """Require public DNS answers and validate the redirect destination."""
     s = Solver()
     hop1_scheme = Int("hop1_scheme")
     hop1_dns_count = Int("hop1_dns_count")
@@ -248,27 +230,12 @@ def _check_s3_ssrf_guard_and_redirects() -> dict[str, Any]:
     s.add(hop2_scheme >= SCHEME_HTTP, hop2_scheme <= SCHEME_OTHER)
     s.add(hop2_ip_class >= IP_PUBLIC, hop2_ip_class <= IP_IPV4_MAPPED_LOOPBACK)
 
-    def blocked_by_current_ip_flags(ip_cls: Any) -> Any:
-        # Matches image_search.py:162-169 on Python 3.14.3:
-        # IP_CGNAT_100_64 has private=False, loopback=False, link_local=False,
-        # reserved=False, multicast=False, unspecified=False (is_global=False).
-        return Or(
-            ip_cls == IP_PRIVATE,
-            ip_cls == IP_LOOPBACK,
-            ip_cls == IP_LINK_LOCAL,
-            ip_cls == IP_RESERVED,
-            ip_cls == IP_MULTICAST,
-            ip_cls == IP_UNSPECIFIED,
-            ip_cls == IP_IPV4_MAPPED_LOOPBACK,
-        )
-
-    # _host_is_public: if dns_count == 0, loop executes 0 times and returns True
-    hop1_host_allowed = Or(hop1_dns_count == 0, Not(blocked_by_current_ip_flags(hop1_ip_class)))
+    hop1_host_allowed = And(hop1_dns_count > 0, hop1_ip_class == IP_PUBLIC)
     hop1_scheme_ok = Or(hop1_scheme == SCHEME_HTTP, hop1_scheme == SCHEME_HTTPS)
     hop1_fetched = And(hop1_scheme_ok, hop1_host_allowed)
 
-    # urllib.request.urlopen follows 302 redirects without re-checking _host_is_public
-    hop2_fetched = And(hop1_fetched, has_redirect)
+    hop2_allowed = And(hop2_scheme != SCHEME_OTHER, hop2_ip_class == IP_PUBLIC)
+    hop2_fetched = And(hop1_fetched, has_redirect, Or(regress, hop2_allowed))
 
     bad_hop1_empty_dns = And(hop1_fetched, hop1_dns_count == 0)
     bad_hop1_cgnat = And(hop1_fetched, hop1_dns_count >= 1, hop1_ip_class == IP_CGNAT_100_64)
@@ -322,15 +289,8 @@ def _check_s3_ssrf_guard_and_redirects() -> dict[str, Any]:
     }
 
 
-def _check_s4_path_containment_sibling_prefix() -> dict[str, Any]:
-    """S4: Models `str(full).startswith(str(root))` without trailing path separator
-    in character_profiles.py:84,116,742 and routes.py:318,339,686,2162.
-
-    A resolved path in a sibling directory sharing `str(root)` as a string prefix
-    (e.g. `<project>/assets_evil/secret.png` vs `<project>/assets`, or
-    `<project>/assets/profiles_evil` vs `<project>/assets/profiles`) satisfies
-    `str(full).startswith(str(root))` even though it is NOT inside `root`.
-    """
+def _check_s4_path_containment_sibling_prefix(*, regress: bool = False) -> dict[str, Any]:
+    """Check resolved path components, including sibling-prefix cases."""
     s = Solver()
     path_class = Int("resolved_path_class")
     s.add(path_class >= PATH_EXACT_ROOT, path_class <= PATH_UNRELATED)
@@ -348,14 +308,10 @@ def _check_s4_path_containment_sibling_prefix() -> dict[str, Any]:
         And(dotdot_in_rel, target_is_delete_profile),
     )
 
-    # Buggy check: str(full).startswith(str(root)) without os.sep or Path.is_relative_to
-    startswith_ok = Or(
-        path_class == PATH_EXACT_ROOT,
-        path_class == PATH_PROPER_CHILD,
-        path_class == PATH_SIBLING_PREFIX,
-    )
+    # Resolved path components must match the root or a descendant.
+    contained = Or(path_class == PATH_EXACT_ROOT, path_class == PATH_PROPER_CHILD)
     allowed = Bool("allowed")
-    s.add(allowed == And(reachable, startswith_ok))
+    s.add(allowed == And(reachable, Or(contained, And(regress, path_class == PATH_SIBLING_PREFIX))))
     true_contained = Or(path_class == PATH_EXACT_ROOT, path_class == PATH_PROPER_CHILD)
 
     s.add(allowed, Not(true_contained))
@@ -557,6 +513,9 @@ def run_all() -> list[dict[str, Any]]:
 def run_mutation_self_checks() -> list[dict[str, Any]]:
     """Prove every passing Z3 check fails when its guarded invariant is broken."""
     cases = [
+        ("S1_regression", "truthy_consent", _check_s1_biometric_consent_strict_true(regress=True)),
+        ("S3_regression", "trust_redirect", _check_s3_ssrf_guard_and_redirects(regress=True)),
+        ("S4_regression", "use_string_prefix", _check_s4_path_containment_sibling_prefix(regress=True)),
         ("S2_mut", "delete_local_before_remote", _check_s2_remote_delete_before_local_delete(mutate_local_first=True)),
         ("S5_mut", "drop_approved_status_gate", _check_s5_profile_approval_and_staleness(mutate_drop_approved_gate=True)),
         ("S6_mut", "overwrite_fix_in_mark_unreviewed_ok", _check_s6_feedback_validation_and_summary(mutate_overwrite_fix=True)),

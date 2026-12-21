@@ -830,11 +830,7 @@ class StoryboardHypothesisEvalTests(unittest.TestCase):
     )
     @settings(max_examples=50, deadline=None)
     def test_create_job_max_usd_zero_finding(self, max_usd: float) -> None:
-        """Confirms finding B1 against real storyboard.motion_jobs.create_job.
-
-        When max_usd=0.0 is explicitly passed, motion_jobs.py:92 treats 0.0 as falsy
-        and silently substitutes env_max_usd() ($25.0).
-        """
+        """Regression B1 keeps an explicit zero cap even with a higher environment limit."""
         with (
             tempfile.TemporaryDirectory() as tmp,
             patch("storyboard.prepro_store.DRAFT_DIR", Path(tmp)),

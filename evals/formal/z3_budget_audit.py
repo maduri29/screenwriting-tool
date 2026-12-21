@@ -28,27 +28,19 @@ def _extract_model_dict(model: Any, variables: list[Any]) -> dict[str, str]:
     return {str(v): str(model.eval(v, model_completion=True)) for v in variables}
 
 
-def _check_b1_explicit_max_usd_cap() -> dict[str, Any]:
-    """B1: Faithfully models motion_jobs.py:92 and motion_jobs.py:162:
-      cap = min(max_usd, env_max_usd) if max_usd else env_max_usd
-      cap_at_gate = job_max_usd if job_max_usd else env_max_usd
-    Checks promised invariant: when a caller supplies max_usd >= 0, effective_cap <= max_usd.
-
-    Because Python treats float 0.0 as falsy, max_usd=0.0 silently falls back to env_max_usd!
-    """
+def _check_b1_explicit_max_usd_cap(*, regress: bool = False) -> dict[str, Any]:
+    """Preserve explicit zero caps during job creation and execution."""
     s = Solver()
     max_usd = Real("max_usd")
     env_max_usd = Real("env_max_usd")
     s.add(max_usd >= 0, max_usd <= 1000)
     s.add(env_max_usd > 0, env_max_usd == RealVal("25"))
 
-    # Exact Python truthiness semantics from motion_jobs.py:92
     min_cap = If(max_usd <= env_max_usd, max_usd, env_max_usd)
     job_max_usd = Real("job_max_usd")
-    s.add(job_max_usd == If(max_usd != 0, min_cap, env_max_usd))
-    # Exact Python truthiness semantics from motion_jobs.py:162
+    s.add(job_max_usd == (If(max_usd == 0, env_max_usd, min_cap) if regress else min_cap))
     effective_cap = Real("effective_cap")
-    s.add(effective_cap == If(job_max_usd != 0, job_max_usd, env_max_usd))
+    s.add(effective_cap == job_max_usd)
 
     s.add(effective_cap > max_usd)
     res = s.check()
@@ -86,17 +78,8 @@ def _check_b1_explicit_max_usd_cap() -> dict[str, Any]:
     }
 
 
-def _check_b2_estimate_error_cannot_bypass_cap() -> dict[str, Any]:
-    """B2: Faithfully models motion_jobs.py:158-164:
-      try:
-          next_cost = float(estimate(project_id, [beat_id])["totals"]["estimated_usd"])
-      except Exception:
-          next_cost = 0.0
-      if _spent(project_id, run_id) + next_cost > float(job.get("max_usd") or env_max_usd()):
-          final = "budget_stopped"
-          break
-    Checks whether spent + actual_beat_cost > cap always stops before calling render_beat.
-    """
+def _check_b2_estimate_error_cannot_bypass_cap(*, regress: bool = False) -> dict[str, Any]:
+    """Stop before rendering when the estimate fails."""
     s = Solver()
     spent = Real("spent")
     cap = Real("cap")
@@ -109,7 +92,7 @@ def _check_b2_estimate_error_cannot_bypass_cap() -> dict[str, Any]:
 
     next_cost = Real("next_cost")
     s.add(next_cost == If(estimate_failed, RealVal("0"), actual_beat_cost))
-    stops = (spent + next_cost) > cap
+    stops = Or(And(not regress, estimate_failed), spent + next_cost > cap)
     runs_beat = Not(stops)
 
     s.add(And(spent + actual_beat_cost > cap, runs_beat))
@@ -312,6 +295,8 @@ def run_all() -> list[dict[str, Any]]:
 def run_mutation_self_checks() -> list[dict[str, Any]]:
     """Prove passing Z3 budget/audit checks fail when their guards are broken."""
     cases = [
+        ("B1_regression", "treat_zero_as_missing", _check_b1_explicit_max_usd_cap(regress=True)),
+        ("B2_regression", "ignore_estimate_failure", _check_b2_estimate_error_cannot_bypass_cap(regress=True)),
         ("B3_mut", "post_beat_budget_check", _check_b3_healthy_estimate_pre_beat_gate(mutate_post_check=True)),
         ("B4_mut", "drop_token_zero_clamp", _check_b4_cost_audit_token_accounting(mutate_drop_clamp=True)),
     ]

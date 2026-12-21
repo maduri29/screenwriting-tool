@@ -1,5 +1,7 @@
 # ScriptBox Formal Verification Findings
 
+> Historical baseline. Run `python evals/formal/run_evals.py --check-mutations` against the current checkout to verify the fixes and exercise the original failure cases.
+
 - **Date:** 2026-12-20
 - **Baseline commit:** `f443d7dae43122dffc140472c65a724e2dd30e2a` (plus pre-existing uncommitted edits noted in `.agents/skills/verify-storyboard-invariants/SKILL.md`)
 - **Tool versions:** Python `3.14.3` · `z3-solver` `5.5.0.0` (`z3.get_version_string()` = `5.5.0`) · `hypothesis` `6.177.1`

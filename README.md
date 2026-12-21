@@ -166,9 +166,10 @@ An empty list selects nothing. Omitting the list selects the whole project.
 
 For local checks, install `hypothesis`, `z3-solver` and `httpx` alongside the
 requirements. Run `python -m unittest evals.e2e.test_e2e_local` for the offline
-workflow and `python evals/formal/run_evals.py` for the formal evaluations.
-Some Z3 models encode the original failure cases, so compare findings with
-the current Python implementation before interpreting them as regressions.
+workflow and `python evals/formal/run_evals.py --check-mutations` for the
+formal evaluations. Mutation checks deliberately reintroduce faults in the
+models and fail if the checks cannot detect them. The original findings in
+`evals/formal/FINDINGS.md` describe the baseline commit.
 
 ## Top-level layout
 

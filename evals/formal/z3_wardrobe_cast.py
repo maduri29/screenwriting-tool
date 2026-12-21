@@ -58,14 +58,8 @@ def _extract_model_dict(model: Any, variables: list[Any]) -> dict[str, str]:
     return {str(v): str(model.eval(v, model_completion=True)) for v in variables}
 
 
-def _check_w1_continued_scene_heading_recognition() -> dict[str, Any]:
-    """W1: Any sequence explicitly marked CONTINUED/CONTINUOUS in any scene heading field
-    (including scene_heading alone) or tod/heading_tod must be recognized as continuous.
-
-    Models storyboard/scene_wardrobe.py:25-40 faithfully: the real code inspects
-    source_scene_heading, scene_heading_base, default_scene_heading, tod, heading_tod,
-    and continued_from_sequence_id, but omits scene_heading.
-    """
+def _check_w1_continued_scene_heading_recognition(*, regress: bool = False) -> dict[str, Any]:
+    """Recognize continuity markers in every supported heading."""
     s = Solver()
     has_explicit_parent = Bool("has_explicit_parent")
     scene_heading_cont = Bool("scene_heading_cont")
@@ -75,9 +69,9 @@ def _check_w1_continued_scene_heading_recognition() -> dict[str, Any]:
     tod_cont = Bool("tod_cont")
     heading_tod_cont = Bool("heading_tod_cont")
 
-    # Actual implementation (storyboard/scene_wardrobe.py:31-40) omits scene_heading_cont.
     actual_result = Or(
         has_explicit_parent,
+        And(not regress, scene_heading_cont),
         source_heading_cont,
         base_heading_cont,
         default_heading_cont,
@@ -138,13 +132,8 @@ def _check_w1_continued_scene_heading_recognition() -> dict[str, Any]:
     }
 
 
-def _check_w2_continued_sync_acyclic_and_idempotent() -> dict[str, Any]:
-    """W2: synchronize_continued_wardrobe_sequences over a 3-sequence list must never link
-    a scene to itself, must assign one continuity group per connected chain on pass 1, and
-    must be idempotent across a second pass.
-
-    Models the exact single-pass left-to-right loop in storyboard/scene_wardrobe.py:59-74.
-    """
+def _check_w2_continued_sync_acyclic_and_idempotent(*, regress: bool = False) -> dict[str, Any]:
+    """Check root agreement, acyclicity and idempotence for three scenes."""
     s = Solver()
     n = 3
     # explicit_parent[i] in {-1 (none), 0, 1, 2}
@@ -152,7 +141,6 @@ def _check_w2_continued_sync_acyclic_and_idempotent() -> dict[str, Any]:
     for p in parent:
         s.add(p >= -1, p < n)
 
-    # Pass 1: initially each seq has no wardrobe_continuity_id (represented as -1).
     gid_p1 = [Int(f"gid_p1_{i}") for i in range(n)]
     cfrom_p1 = [Int(f"cfrom_p1_{i}") for i in range(n)]
 
@@ -162,28 +150,41 @@ def _check_w2_continued_sync_acyclic_and_idempotent() -> dict[str, Any]:
             expr = If(idx == k, arr[k], expr)
         return expr
 
-    def run_pass(init_gid: list[Any], out_gid: list[Any], out_cfrom: list[Any]) -> None:
-        # In the real loop, seq[i] mutates in place so later indices see updated gid[j] for j < i,
-        # while earlier indices j > i still see init_gid[j].
-        cur = list(init_gid)
-        for i in range(n):
-            p = parent[i]
-            has_parent = p >= 0
-            # line 72: group_id = str(parent.get("wardrobe_continuity_id") or parent_id)
-            p_gid = zselect(cur, p, -1)
-            eff_gid = If(p_gid >= 0, p_gid, p)
-            s.add(out_gid[i] == If(has_parent, eff_gid, i))
-            s.add(out_cfrom[i] == If(has_parent, p, -1))
-            cur[i] = out_gid[i]
+    # Materialize the actual two passes for all 4**3 explicit parent graphs.
+    from itertools import product
+    from storyboard.scene_wardrobe import synchronize_continued_wardrobe_sequences as sync
 
-    run_pass([-1, -1, -1], gid_p1, cfrom_p1)
-
-    # Pass 2 starts with pass 1's wardrobe_continuity_id values.
     gid_p2 = [Int(f"gid_p2_{i}") for i in range(n)]
-    cfrom_p2 = [Int(f"cfrom_p2_{i}") for i in range(n)]
-    run_pass(gid_p1, gid_p2, cfrom_p2)
-
-    # Require the violating graph to be simple to read: at least one explicit parent edge.
+    ids = [f"s{i}" for i in range(n)]
+    index = {key: i for i, key in enumerate(ids)}
+    cases = []
+    for graph in product(range(-1, n), repeat=n):
+        rows = [{"id": ids[i], "continued_from_sequence_id": ids[p] if p >= 0 else ""}
+                for i, p in enumerate(graph)]
+        first = sync(rows, characters=[], locations={})
+        second = sync(first, characters=[], locations={})
+        if regress:
+            for batch in (first, second):
+                previous = {} if batch is first else dict(groups)
+                groups = previous.copy()
+                for i, p in enumerate(graph):
+                    groups[i] = groups.get(p, p) if p >= 0 else i
+                    batch[i]["wardrobe_continuity_id"] = ids[groups[i]]
+        cases.append(And(*[
+            And(parent[i] == graph[i],
+                gid_p1[i] == index[first[i]["wardrobe_continuity_id"]],
+                cfrom_p1[i] == index.get(first[i].get("wardrobe_continued_from"), -1),
+                gid_p2[i] == index[second[i]["wardrobe_continuity_id"]])
+            for i in range(n)
+        ]))
+    s.add(Or(*cases))
+    # A nonempty chain must terminate within n links.
+    cyclic = []
+    for i in range(n):
+        cursor = i
+        for _ in range(n):
+            cursor = zselect(cfrom_p1, cursor, -1)
+        cyclic.append(cursor >= 0)
     self_parent = Or(*[cfrom_p1[i] == i for i in range(n)])
     non_idempotent = Or(*[gid_p1[i] != gid_p2[i] for i in range(n)])
     split_chain = Or(
@@ -193,43 +194,7 @@ def _check_w2_continued_sync_acyclic_and_idempotent() -> dict[str, Any]:
         ]
     )
 
-    s.add(Or(self_parent, non_idempotent, split_chain))
-    # Prefer the forward-parent chain if possible for clarity, otherwise any SAT witness.
-    s.add(parent[0] == 1, parent[1] == 2, parent[2] == -1)
-
-    # Sanity: if forward chain were somehow fixed, check unconstrained solver too.
-    if s.check() != sat:
-        s2 = Solver()
-        p2 = [Int(f"p_{i}") for i in range(n)]
-        for p in p2:
-            s2.add(p >= -1, p < n)
-        g1 = [Int(f"g1_{i}") for i in range(n)]
-        cf1 = [Int(f"cf1_{i}") for i in range(n)]
-        g2 = [Int(f"g2_{i}") for i in range(n)]
-        cf2 = [Int(f"cf2_{i}") for i in range(n)]
-
-        def rp(init_g: list[Any], out_g: list[Any], out_cf: list[Any]) -> None:
-            cur = list(init_g)
-            for i in range(n):
-                p = p2[i]
-                p_gid = zselect(cur, p, -1)
-                eff_gid = If(p_gid >= 0, p_gid, p)
-                s2.add(out_g[i] == If(p >= 0, eff_gid, i))
-                s2.add(out_cf[i] == If(p >= 0, p, -1))
-                cur[i] = out_g[i]
-
-        rp([-1, -1, -1], g1, cf1)
-        rp(g1, g2, cf2)
-        s2.add(
-            Or(
-                *[cf1[i] == i for i in range(n)],
-                *[g1[i] != g2[i] for i in range(n)],
-                *[And(p2[i] >= 0, g1[i] != zselect(g1, p2[i], -1)) for i in range(n)],
-            )
-        )
-        s = s2
-        parent, gid_p1, cfrom_p1, gid_p2, cfrom_p2 = p2, g1, cf1, g2, cf2
-
+    s.add(Or(self_parent, non_idempotent, split_chain, *cyclic))
     res = s.check()
     witness_vars = [*parent, *gid_p1, *cfrom_p1, *gid_p2]
     if res == sat:
@@ -455,18 +420,11 @@ def _check_w4_face_visibility_lock_precedence(
 
 def _check_w5_active_cast_establishing_and_spans(
     *,
+    regress: bool = False,
     mutate_drop_span_containment: bool = False,
     mutate_drop_typo_gate: bool = False,
 ) -> dict[str, Any]:
-    """W5: Combined active-cast resolution invariants:
-      (a) _mention_spans suppresses a shorter nested name inside a longer accepted span;
-      (b) _typo_canonical maps only rare names (len >= 6, scene_count <= 1, dialogue_count <= 2)
-          that are 1 edit from a lead (scene_count >= 5) with a distinct digit-stripped stem;
-      (c) _scene_frame_cast excludes cast on unpopulated establishing beats even when an earlier
-          beat in the same sequence populated `present`.
-
-    Models storyboard/codex_prompt_compiler.py:56-71, 86-108, 145-153, 586-589.
-    """
+    """Preserve span and typo guards and suppress inherited cast on empty establishing shots."""
     s = Solver()
 
     # --- (a) Nested mention span dominance (codex_prompt_compiler.py:66-69) ---
@@ -532,7 +490,7 @@ def _check_w5_active_cast_establishing_and_spans(
 
     # Line 586: frame = focus + [cid for cid in present if cid not in focus and cid not in observers]
     # (simplified with observers empty to test upper bound on cast leakage)
-    frame_after_586 = Or(focus_nonempty, present_nonempty)
+    frame_after_586 = Or(focus_nonempty, And(Or(regress, Not(is_unpop_est)), present_nonempty))
     # Line 587: if not frame and not remote and not is_unpopulated_establishing(row): frame = list(opening)
     frame_after_589 = If(
         And(Not(frame_after_586), Not(is_remote), Not(is_unpop_est)),
@@ -616,6 +574,9 @@ def run_all() -> list[dict[str, Any]]:
 def run_mutation_self_checks() -> list[dict[str, Any]]:
     """Prove every passing check (and passing sub-properties of W5) fails when mutated."""
     cases = [
+        ("W1_regression", "omit_scene_heading", _check_w1_continued_scene_heading_recognition(regress=True)),
+        ("W2_regression", "single_pass_parent", _check_w2_continued_sync_acyclic_and_idempotent(regress=True)),
+        ("W5_regression", "inherit_establishing_cast", _check_w5_active_cast_establishing_and_spans(regress=True)),
         ("W3_mut", "drop_manual_retention_guard", _check_w3_catalog_manual_preservation_and_dedupe(mutate_drop_manual_guard=True)),
         ("W4_mut", "swap_beat_and_scene_precedence", _check_w4_face_visibility_lock_precedence(mutate_swap_beat_scene=True)),
         ("W5a_mut", "drop_nested_span_containment", _check_w5_active_cast_establishing_and_spans(mutate_drop_span_containment=True)),
