@@ -559,37 +559,39 @@ def stitch_frames(
         raise RuntimeError("ffmpeg not found on PATH (install ffmpeg or imageio-ffmpeg)")
     if not frame_paths:
         raise ValueError("No frames to stitch")
-    work = out_mp4.parent / "_concat_work"
-    work.mkdir(parents=True, exist_ok=True)
-    list_file = work / "list.txt"
-    lines = []
-    for path, dur in zip(frame_paths, durations):
-        # ffmpeg concat demuxer (POSIX slashes for Windows reliability)
-        posix = path.resolve().as_posix().replace("'", "'\\''")
-        lines.append(f"file '{posix}'")
-        lines.append(f"duration {max(0.5, float(dur))}")
-    last_posix = frame_paths[-1].resolve().as_posix().replace("'", "'\\''")
-    lines.append(f"file '{last_posix}'")
-    list_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
     out_mp4.parent.mkdir(parents=True, exist_ok=True)
-    cmd = [
-        ffmpeg,
-        "-y",
-        "-f",
-        "concat",
-        "-safe",
-        "0",
-        "-i",
-        str(list_file),
-        "-vf",
-        f"fps={fps},format=yuv420p",
-        "-c:v",
-        "libx264",
-        "-pix_fmt",
-        "yuv420p",
-        str(out_mp4),
-    ]
-    r = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
-    if r.returncode != 0 or not out_mp4.is_file():
-        raise RuntimeError(r.stderr or r.stdout or "ffmpeg failed")
+    with tempfile.TemporaryDirectory(dir=out_mp4.parent) as tmp:
+        work = Path(tmp)
+        staged = work / out_mp4.name
+        list_file = work / "list.txt"
+        lines = []
+        for path, dur in zip(frame_paths, durations):
+            # ffmpeg concat demuxer (POSIX slashes for Windows reliability)
+            posix = path.resolve().as_posix().replace("'", "'\\''")
+            lines.append(f"file '{posix}'")
+            lines.append(f"duration {max(0.5, float(dur))}")
+        last_posix = frame_paths[-1].resolve().as_posix().replace("'", "'\\''")
+        lines.append(f"file '{last_posix}'")
+        list_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        cmd = [
+            ffmpeg,
+            "-y",
+            "-f",
+            "concat",
+            "-safe",
+            "0",
+            "-i",
+            str(list_file),
+            "-vf",
+            f"fps={fps},format=yuv420p",
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            str(staged),
+        ]
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+        if r.returncode != 0 or not staged.is_file():
+            raise RuntimeError(r.stderr or r.stdout or "ffmpeg failed")
+        staged.replace(out_mp4)
     return out_mp4

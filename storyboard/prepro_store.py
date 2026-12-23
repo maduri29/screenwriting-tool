@@ -398,7 +398,7 @@ def merge_preserve_manual(
         prev = old_chars.get((c.get("name") or "").upper(), {})
         merged = dict(c)
         for field in (
-            "likeness_paths", "grooming_calibration_paths", "profile", "notes", "visual_desc", "likeness_actor", "actor_name", "costume_lock", "manual",
+            "likeness_paths", "grooming_calibration_paths", "profile", "profile_auto_desc", "notes", "visual_desc", "likeness_actor", "actor_name", "costume_lock", "manual",
             "voice", "seedance_assets",
         ):
             if prev.get(field) not in (None, "", [], {}):

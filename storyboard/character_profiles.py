@@ -109,7 +109,7 @@ def is_profile_stale(project_id: str, character: dict[str, Any]) -> bool:
     return current_digest != recorded_digest or (profile.get("mode") == "photo_anchored" and not recorded_digest)
 
 
-def _valid_view_path(project_id: str, rel_path: Any) -> str | None:
+def _valid_view_path(project_id: str, rel_path: Any, *, digest: str | None = None) -> str | None:
     rel = str(rel_path or "").replace("\\", "/").lstrip("/")
     if not rel or ".." in rel.split("/"):
         return None
@@ -117,6 +117,13 @@ def _valid_view_path(project_id: str, rel_path: Any) -> str | None:
     full = (root / rel).resolve()
     if not full.is_relative_to(root) or not _usable_file(full):
         return None
+    # Legacy views may predate digest recording.
+    if digest is not None:
+        try:
+            if sha256_bytes(full.read_bytes()) != digest:
+                return None
+        except OSError:
+            return None
     return full.relative_to(root).as_posix()
 
 
@@ -170,7 +177,7 @@ def approved_profile_primary_path(project_id: str, character: dict[str, Any]) ->
         entry = views.get(view)
         if not isinstance(entry, dict):
             continue
-        rel = _valid_view_path(project_id, entry.get("path"))
+        rel = _valid_view_path(project_id, entry.get("path"), digest=entry.get("sha256"))
         if rel:
             return rel
     return None
@@ -216,7 +223,7 @@ def select_character_profile_view(
         entry = views.get(view)
         if not isinstance(entry, dict):
             continue
-        rel = _valid_view_path(project_id, entry.get("path"))
+        rel = _valid_view_path(project_id, entry.get("path"), digest=entry.get("sha256"))
         if rel:
             return rel, view
     return None
@@ -535,9 +542,11 @@ def _build_view_anchors(
         prior_path = root / prior_rel
         raw = staged.get(prior_rel)
         if raw is None:
-            if not _usable_file(prior_path):
+            if not prior_path.resolve().is_relative_to(root.resolve()) or not _usable_file(prior_path):
                 continue
             raw = prior_path.read_bytes()
+        if "sha256" in prior and sha256_bytes(raw) != prior["sha256"]:
+            raise ValueError("Profile anchor changed. Regenerate before continuing.")
         if mode == "script_to_face":
             role = (
                 f"authoritative exact face identity for {name} ({prior_view} profile view): "
@@ -786,8 +795,11 @@ def approve_character_profile(
     usable = [
         view
         for view in PROFILE_VIEWS
-        if isinstance(views.get(view), dict) and _valid_view_path(project_id, views[view].get("path"))
+        if isinstance(views.get(view), dict)
+        and _valid_view_path(project_id, views[view].get("path"), digest=views[view].get("sha256"))
     ]
+    if any(view in views and view not in usable for view in PROFILE_VIEWS):
+        raise ValueError("Profile view missing or changed. Regenerate before approval.")
     if not usable:
         raise ValueError("Generate at least one character profile view before approving.")
 
@@ -799,8 +811,9 @@ def approve_character_profile(
     character["profile"] = profile
 
     summary = _clean((profile.get("spec") or {}).get("summary"), 500)
-    if not _clean(character.get("visual_desc")) and summary:
+    if not _clean(character.get("visual_desc")) or character.get("visual_desc") == character.get("profile_auto_desc"):
         character["visual_desc"] = summary
+        character["profile_auto_desc"] = summary
 
     bible["characters"] = [
         character if row.get("id") == character_id else row for row in characters
@@ -815,6 +828,8 @@ def delete_character_profile(
     project_id: str,
     bundle: dict[str, Any],
     character_id: str,
+    *,
+    defer_cleanup: bool = False,
 ) -> dict[str, Any]:
     """Remove stored profile metadata and disk assets for one character."""
     out = dict(bundle)
@@ -827,6 +842,9 @@ def delete_character_profile(
 
     previous_portrait = approved_profile_primary_path(project_id, character)
     character.pop("profile", None)
+    auto_desc = character.pop("profile_auto_desc", None)
+    if auto_desc and character.get("visual_desc") == auto_desc:
+        character["visual_desc"] = ""
     if previous_portrait != approved_profile_primary_path(project_id, character):
         out = invalidate_tryons_for_character(out, character_id)
     bible["characters"] = [
@@ -834,8 +852,17 @@ def delete_character_profile(
     ]
     out["bible"] = bible
 
+    if not defer_cleanup:
+        remove_profile_assets(project_id, character_id)
+    return out
+
+
+def remove_profile_assets(project_id: str, character_id: str) -> None:
+    """Delete only the character directory after its metadata is committed."""
     root = assets_dir(project_id).resolve()
-    profiles_root = (root / "profiles").resolve()
+    profiles_root = root / "profiles"
+    if profiles_root.is_symlink() or (profiles_root / character_id).is_symlink():
+        return
     safe_id = str(character_id or "")
     if (
         safe_id
@@ -847,4 +874,3 @@ def delete_character_profile(
         profile_dir = (profiles_root / safe_id).resolve()
         if profile_dir != profiles_root and profile_dir.is_relative_to(profiles_root) and profile_dir.is_dir():
             shutil.rmtree(profile_dir, ignore_errors=True)
-    return out

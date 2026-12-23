@@ -150,7 +150,7 @@ def load_generation_reference_records(
         if not rel or ".." in rel.split("/"):
             return
         path = (root / rel).resolve()
-        if not str(path).startswith(str(root)) or not path.is_file():
+        if not path.is_relative_to(root) or not path.is_file():
             return
         key = str(path)
         if key in seen:
@@ -238,8 +238,6 @@ def load_generation_reference_records(
             profile_rel, view_name = selected_profile
             chosen.append((profile_rel, f"profile:{view_name}"))
         for raw_rel in paths:
-            if len(chosen) >= limit_per_char:
-                break
             chosen.append((raw_rel, "likeness"))
         if not chosen:
             continue
@@ -256,7 +254,7 @@ def load_generation_reference_records(
         and bool(continuity_still(root, bundle, str(shots[current_index - 1].get("id") or "")))
     )
     identity_slots = min(
-        sum(len(paths) for _, _, paths in identity_candidates),
+        sum(min(limit_per_char, len(paths)) for _, _, paths in identity_candidates),
         max(0, max_refs - anchor_reserved),
     )
 
@@ -345,7 +343,7 @@ def load_generation_reference_records(
 
     available_authority_slots = max(0, max_refs - len(loaded) - anchor_reserved)
     identity_slots = min(
-        sum(len(paths) for _, _, paths in identity_candidates),
+        sum(min(limit_per_char, len(paths)) for _, _, paths in identity_candidates),
         available_authority_slots,
     )
     grooming_slots = min(
@@ -519,39 +517,47 @@ def load_generation_reference_records(
     # Pitch-deck references follow continuity frames, matching the observed live
     # production briefs.  Their role is face identity only.
     identities_added = 0
-    for cid, character, entries in identity_candidates:
-        actor = (
-            character.get("likeness_actor")
-            or character.get("actor_name")
-            or character.get("name")
-            or cid
-        )
-        for rel, source_kind in entries:
+    # Consume at most one usable angle per actor each round. Missing and
+    # duplicate files do not count against an actor's allocation.
+    remaining = [(cid, character, iter(entries)) for cid, character, entries in identity_candidates]
+    for _ in range(min(limit_per_char, identity_slots)):
+        for cid, character, entries in remaining:
             if identities_added >= identity_slots:
                 break
-            if source_kind.startswith("profile:"):
-                view_name = source_kind.split(":", 1)[1]
-                role_prefix = (
-                    f"authoritative exact face identity for {character.get('name') or cid} "
-                    f"(approved neutral {view_name} character profile, likeness of {actor})"
-                )
-            else:
-                role_prefix = (
-                    f"authoritative exact face identity for {character.get('name') or cid} "
-                    f"(likeness of {actor})"
-                )
-            add(
-                rel,
-                f"{role_prefix}; this is the sole facial authority when present; "
-                "match bone structure, age, and skin identity, apply the current text grooming lock, "
-                "or, when no explicit current grooming lock exists, preserve this canonical "
-                "reference's scalp and facial hair without inventing or removing either; "
-                "and never inherit generated face or hair drift from continuity frames — "
-                "do NOT copy smile, expression, gaze, head tilt, pose, jewelry, or wardrobe; "
-                "beat expression comes from EXPRESSION LOCK / action-dialogue only",
-                kind="identity",
+            actor = (
+                character.get("likeness_actor")
+                or character.get("actor_name")
+                or character.get("name")
+                or cid
             )
-            identities_added += 1
+            for rel, source_kind in entries:
+                if source_kind.startswith("profile:"):
+                    view_name = source_kind.split(":", 1)[1]
+                    role_prefix = (
+                        f"authoritative exact face identity for {character.get('name') or cid} "
+                        f"(approved neutral {view_name} character profile, likeness of {actor})"
+                    )
+                else:
+                    role_prefix = (
+                        f"authoritative exact face identity for {character.get('name') or cid} "
+                        f"(likeness of {actor})"
+                    )
+                before = len(loaded)
+                add(
+                    rel,
+                    f"{role_prefix}; this is the sole facial authority when present; "
+                    "match bone structure, age, and skin identity, apply the current text grooming lock, "
+                    "or, when no explicit current grooming lock exists, preserve this canonical "
+                    "reference's scalp and facial hair without inventing or removing either; "
+                    "and never inherit generated face or hair drift from continuity frames — "
+                    "do NOT copy smile, expression, gaze, head tilt, pose, jewelry, or wardrobe; "
+                    "beat expression comes from EXPRESSION LOCK / action-dialogue only",
+                    kind="identity",
+                )
+                if len(loaded) > before:
+                    identities_added += 1
+                    break
+
 
     # A validated calibration can translate an authoritative likeness into a
     # different grooming state, but it never becomes a second identity source.
@@ -810,11 +816,13 @@ GEMINI_BLOCK_FINISH_REASONS = frozenset(
 
 def _gemini_usage_dict(raw_usage: Any) -> dict[str, Any]:
     """Normalize Gemini usageMetadata into cost_audit token keys."""
-    if not isinstance(raw_usage, dict):
+    if not isinstance(raw_usage, dict) or not raw_usage:
         return {}
     prompt_tokens = int(raw_usage.get("promptTokenCount") or 0)
     output_tokens = int(raw_usage.get("candidatesTokenCount") or 0)
     total_tokens = int(raw_usage.get("totalTokenCount") or (prompt_tokens + output_tokens))
+    if total_tokens <= 0:
+        return {}
     text_in = 0
     image_in = 0
     for row in raw_usage.get("promptTokensDetails") or []:
@@ -1359,6 +1367,9 @@ def generate_with_fallback(
 
     last_exc: Exception | None = None
     for pid in ordered:
+        if refs and not provider_request(pid, prompt, len(refs)).get("references_supported"):
+            errors.append(f"{pid}: cannot accept required image references")
+            continue
         provider = get_provider(pid)
         try:
             img = provider.generate(prompt, refs)
@@ -1415,6 +1426,9 @@ def generate_with_fallback(
         ) from last_exc
 
     detail = "; ".join(errors) if errors else "no providers configured"
+    if refs:
+        raise ImageProviderError(f"No provider could use the required references ({detail}). "
+                                 "Configure GPT Image or Gemini image generation.") from last_exc
     hint = (
         "Set OPENAI_API_KEY, GEMINI_API_KEY, and/or XAI_API_KEY, or run from Cursor agent "
         "so GenerateImage can fulfill the cursor fallback queue."

@@ -355,6 +355,7 @@ def provider_request(
         truncated = truncate_prompt_from_end(prompt, max_chars)
         request: dict[str, Any] = {
             "provider": "openai",
+            "references_supported": model.startswith("gpt-image"),
             "endpoint": "images.edit" if reference_count and model.startswith("gpt-image") else "images.generate",
             "model": model,
             "prompt": truncated,

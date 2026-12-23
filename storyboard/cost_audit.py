@@ -224,6 +224,8 @@ def _chat_cost(model: str, usage: dict[str, Any]) -> dict[str, Any]:
         return {"total_usd": None, "exact": False, "basis": "unpriced_model", "components": {}}
     prompt = int(usage.get("prompt_tokens") or usage.get("input_tokens") or 0)
     completion = int(usage.get("completion_tokens") or usage.get("output_tokens") or 0)
+    if not any(key in usage for key in ("prompt_tokens", "input_tokens", "completion_tokens", "output_tokens")):
+        return {"total_usd": None, "exact": False, "basis": "usage_unavailable", "components": {}}
     details = usage.get("prompt_tokens_details") or usage.get("input_tokens_details") or {}
     cached = int(details.get("cached_tokens") or 0)
     uncached = max(0, prompt - cached)
@@ -253,6 +255,16 @@ def _image_cost(model: str, usage: dict[str, Any], request: dict[str, Any]) -> d
             "image_output_usd": image_out * rates["image_output"] / 1_000_000,
         }
         exact = unclassified == 0
+        if "raw_usage_metadata" in usage:
+            raw = usage["raw_usage_metadata"]
+            exact = (
+                exact and combined_in == text_in + image_in > 0
+                and usage.get("output_tokens") == image_out > 0
+                and usage.get("total_tokens") == combined_in + image_out
+                and not raw.get("thoughtsTokenCount")
+                and any(row.get("modality") == "IMAGE" for row in
+                        raw.get("candidatesTokensDetails") or [] if isinstance(row, dict))
+            )
         if unclassified:
             components["unclassified_input_usd"] = None
         return {

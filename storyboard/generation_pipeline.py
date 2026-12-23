@@ -1567,7 +1567,7 @@ def generate_one_shot(
         aes["selected_image_model"] = "auto"
         aes["last_image_provider"] = used_provider_id
     else:
-        aes["selected_image_model"] = used_provider_id
+        aes["selected_image_model"] = provider_id
         aes["last_image_provider"] = used_provider_id
     bundle["aesthetic"] = aes
     write_bundle(project_id, bundle)

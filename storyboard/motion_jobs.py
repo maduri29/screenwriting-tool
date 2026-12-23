@@ -16,7 +16,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from storyboard.cost_audit import audit_scope, build_report, finish_run, start_run
+from storyboard.cost_audit import AuditPersistenceError, audit_scope, build_report, finish_run, start_run
 from storyboard.generation_policy import atomic_json, utc_now
 from storyboard.prepro_store import assets_dir, project_write_lock
 
@@ -188,6 +188,12 @@ def run_job(project_id: str, job_id: str) -> dict[str, Any]:
                             should_cancel=cancelled)
             job = _update(project_id, job_id, done=[*job.get("done", []), beat_id], current=None,
                           spent_usd=round(_spent(project_id, run_id), 4))
+        except AuditPersistenceError as exc:
+            final = "failed"
+            job = _update(project_id, job_id, status=final, current=None,
+                          failed={**job.get("failed", {}), beat_id: f"Audit failed: {exc}"[:500]},
+                          error="Motion stopped because spending could not be recorded.")
+            break
         except MotionCancelled:
             final = "cancelled"
             break
@@ -200,8 +206,10 @@ def run_job(project_id: str, job_id: str) -> dict[str, Any]:
     _cancelled.discard((project_id, job_id))
     try:
         finish_run(project_id, run_id, status=final)
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as exc:
+        log.exception("Could not finalize motion audit %s", run_id)
+        final = "failed"
+        _update(project_id, job_id, status=final, error=f"Audit finalization failed: {exc}"[:500])
     return _update(project_id, job_id, status=final, current=None, finished_at=utc_now(), spent_usd=round(_spent(project_id, run_id), 4))
 
 

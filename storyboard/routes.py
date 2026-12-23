@@ -411,6 +411,7 @@ def api_prepro_character_update(
         if c.get("id") == character_id:
             if body.visual_desc is not None:
                 c["visual_desc"] = body.visual_desc.strip()
+                c.pop("profile_auto_desc", None)
             if body.notes is not None:
                 c["notes"] = body.notes.strip()
             actor = body.likeness_actor if body.likeness_actor is not None else body.actor_name
@@ -848,18 +849,19 @@ def api_prepro_character_profile_delete(
     character_id: str = Query(..., min_length=1, max_length=128),
 ) -> dict[str, Any]:
     pid = _require_project_id(project_id)
-    from storyboard.character_profiles import delete_character_profile
+    from storyboard.character_profiles import delete_character_profile, remove_profile_assets
     from storyboard.prepro_compute import rebuild_all_prompts
     from storyboard.prepro_store import SAFE_NAME, read_bundle, write_bundle
 
     if not SAFE_NAME.match(character_id):
         raise HTTPException(status_code=400, detail="Invalid character id.")
     try:
-        bundle = delete_character_profile(pid, read_bundle(pid), character_id)
+        bundle = delete_character_profile(pid, read_bundle(pid), character_id, defer_cleanup=True)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     bundle = rebuild_all_prompts(bundle)
     write_bundle(pid, bundle)
+    remove_profile_assets(pid, character_id)
     payload = _ui_payload(pid, read_bundle(pid))
     character = next((c for c in payload["characters"] if c["id"] == character_id), None)
     return {
@@ -2204,6 +2206,7 @@ def _animatic_dialogue(bundle: dict[str, Any], shot: dict[str, Any]) -> list[tup
 
 
 @router.post("/api/prepro/assemble")
+@_serialize_project_mutation
 def api_prepro_assemble(
     project_id: str = Query(..., min_length=8, max_length=64),
     body: AssembleBody = AssembleBody(),
