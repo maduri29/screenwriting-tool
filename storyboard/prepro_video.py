@@ -213,17 +213,41 @@ def _burn_caption_with_libass(
     width: int,
     height: int,
     image_height: int,
+    action_text: str = "",
+    dialogue_turns: list[tuple[str, str]] | None = None,
 ) -> bool:
     """Burn complex-script captions onto bg_path using ffmpeg's libass filter."""
     ffmpeg = _resolve_ffmpeg()
     if not ffmpeg:
         return False
 
+    clean_action = " ".join(str(action_text or "").split())
+    clean_turns = [
+        (str(spk).strip(), str(txt).strip())
+        for spk, txt in (dialogue_turns or [])
+        if str(txt).strip()
+    ]
     cleaned = [str(line).strip() for line in script_lines if str(line).strip()]
-    if not cleaned:
+    if not clean_turns and not clean_action and not cleaned:
         return False
 
-    if len(cleaned) >= 2 and len(cleaned[0]) <= 40:
+    if clean_turns or clean_action:
+        ass_parts: list[str] = []
+        if clean_action:
+            escaped_action = _escape_ass_text(clean_action)
+            if clean_turns:
+                ass_parts.append(rf"{{\c&HC2AA9A&\i1}}{escaped_action}{{\r}}")
+            else:
+                ass_parts.append(escaped_action)
+        for spk, txt in clean_turns:
+            escaped_txt = _escape_ass_text(txt)
+            if spk:
+                escaped_spk = _escape_ass_text(spk)
+                ass_parts.append(rf"{{\c&H7BCFF0&\b1}}{escaped_spk}:{{\r}} {escaped_txt}")
+            else:
+                ass_parts.append(escaped_txt)
+        ass_text = r"\N".join(ass_parts)
+    elif len(cleaned) >= 2 and len(cleaned[0]) <= 40:
         speaker = _escape_ass_text(cleaned[0])
         body = r"\N".join(_escape_ass_text(line) for line in cleaned[1:])
         ass_text = rf"{{\c&H7BCFF0&\b1}}{speaker}{{\r}}\N{body}"
@@ -452,6 +476,8 @@ def compose_frame(
                 width=width,
                 height=height,
                 image_height=strip_top - 10,
+                action_text=clean_action,
+                dialogue_turns=clean_turns,
             ):
                 return out_path
 

@@ -1321,6 +1321,7 @@ def generate_with_fallback(
     project_id: str | None = None,
     shot_id: str | None = None,
     allow_cursor: bool = True,
+    require_references: bool = False,
 ) -> tuple[bytes, str, list[str]]:
     """Try providers in order until one returns image bytes.
 
@@ -1367,7 +1368,7 @@ def generate_with_fallback(
 
     last_exc: Exception | None = None
     for pid in ordered:
-        if refs and not provider_request(pid, prompt, len(refs)).get("references_supported"):
+        if require_references and refs and not provider_request(pid, prompt, len(refs)).get("references_supported"):
             errors.append(f"{pid}: cannot accept required image references")
             continue
         provider = get_provider(pid)
@@ -1426,9 +1427,11 @@ def generate_with_fallback(
         ) from last_exc
 
     detail = "; ".join(errors) if errors else "no providers configured"
-    if refs:
-        raise ImageProviderError(f"No provider could use the required references ({detail}). "
-                                 "Configure GPT Image or Gemini image generation.") from last_exc
+    if require_references and refs:
+        raise ImageProviderError(
+            f"No provider could use the required references ({detail}). "
+            "Configure GPT Image or Gemini image generation."
+        ) from last_exc
     hint = (
         "Set OPENAI_API_KEY, GEMINI_API_KEY, and/or XAI_API_KEY, or run from Cursor agent "
         "so GenerateImage can fulfill the cursor fallback queue."

@@ -612,8 +612,13 @@ def generate_item_image(project_id: str, bundle: dict[str, Any], wardrobe_id: st
     )
     if item.get("accessories"):
         prompt += ". Accessories arranged beside the clothing: " + _clean(item.get("accessories"))
+    preferred_provider = (
+        provider
+        or (bundle.get("aesthetic") or {}).get("selected_image_model")
+        or os.environ.get("PREPRO_DEFAULT_IMAGE_PROVIDER", "auto")
+    )
     raw, used, errors = generate_with_fallback(
-        prompt, preferred=provider or "openai", project_id=project_id,
+        prompt, preferred=preferred_provider, project_id=project_id,
         shot_id=f"wardrobe-item-{wardrobe_id}", allow_cursor=False,
     )
     rel = f"wardrobe/items/{wardrobe_id}.png"
@@ -674,9 +679,14 @@ def generate_tryon_image(project_id: str, bundle: dict[str, Any], sequence_id: s
         "plain light gray seamless background, even fitting-room light, realistic anatomy, no text, no logo, no collage. "
         "Exact wardrobe: " + _costume_text(item, assignment.get("layer_variation") or "")
     )
+    preferred_provider = (
+        provider
+        or (bundle.get("aesthetic") or {}).get("selected_image_model")
+        or os.environ.get("PREPRO_DEFAULT_IMAGE_PROVIDER", "auto")
+    )
     raw, used, errors = generate_with_fallback(
-        prompt, refs, preferred=provider or "openai", project_id=project_id,
-        shot_id=f"wardrobe-tryon-{key}", allow_cursor=False,
+        prompt, refs, preferred=preferred_provider, project_id=project_id,
+        shot_id=f"wardrobe-tryon-{key}", allow_cursor=False, require_references=True,
     )
     rel = f"wardrobe/tryons/{key}.png"
     path = assets_dir(project_id) / rel

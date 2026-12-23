@@ -262,8 +262,12 @@ def _image_cost(model: str, usage: dict[str, Any], request: dict[str, Any]) -> d
                 and usage.get("output_tokens") == image_out > 0
                 and usage.get("total_tokens") == combined_in + image_out
                 and not raw.get("thoughtsTokenCount")
-                and any(row.get("modality") == "IMAGE" for row in
-                        raw.get("candidatesTokensDetails") or [] if isinstance(row, dict))
+                and not raw.get("cachedContentTokenCount")
+                and any(
+                    str(row.get("modality") or "").upper() == "IMAGE"
+                    for row in raw.get("candidatesTokensDetails") or []
+                    if isinstance(row, dict)
+                )
             )
         if unclassified:
             components["unclassified_input_usd"] = None

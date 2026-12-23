@@ -1170,6 +1170,9 @@ def generate_one_shot(
                     preferred=provider_id,
                     project_id=project_id,
                     shot_id=shot_id,
+                    require_references=bool(
+                        adjacent_identity_anchor or adjacent_geography_anchor or explicit_repair_record
+                    ),
                 )
         except CursorGenerateImageNeeded as exc:
             abs_refs: list[str] = []

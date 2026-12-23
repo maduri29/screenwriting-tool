@@ -680,6 +680,7 @@ def generate_character_profile(
                 project_id=project_id,
                 shot_id=f"profile-{character_id}-{view}",
                 allow_cursor=False,
+                require_references=bool(anchors),
             )
         rel = f"profiles/{character_id}/{revision}/{view}.png"
         staged[rel] = raw

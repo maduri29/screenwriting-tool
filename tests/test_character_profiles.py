@@ -105,7 +105,7 @@ class CharacterProfileUnitTests(unittest.TestCase):
         raw_src = _png_bytes((40, 80, 120))
         gen_calls: list[tuple[str, int]] = []
 
-        def fake_gen(prompt, refs=None, *, preferred=None, project_id=None, shot_id=None, allow_cursor=True):
+        def fake_gen(prompt, refs=None, *, preferred=None, project_id=None, shot_id=None, allow_cursor=True, require_references=False):
             gen_calls.append((str(shot_id), len(refs or [])))
             return _png_bytes((120, 140, 160)), "openai", []
 
@@ -164,7 +164,7 @@ class CharacterProfileUnitTests(unittest.TestCase):
         bundle = _sample_bundle(with_likeness=False)
         gen_calls: list[tuple[str, int]] = []
 
-        def fake_gen(prompt, refs=None, *, preferred=None, project_id=None, shot_id=None, allow_cursor=True):
+        def fake_gen(prompt, refs=None, *, preferred=None, project_id=None, shot_id=None, allow_cursor=True, require_references=False):
             gen_calls.append((str(shot_id), len(refs or [])))
             return _png_bytes((150, 110, 90)), "openai", []
 
@@ -199,7 +199,7 @@ class CharacterProfileUnitTests(unittest.TestCase):
         img_b = _png_bytes((20, 140, 200))
         counter = {"n": 0}
 
-        def fake_gen(prompt, refs=None, *, preferred=None, project_id=None, shot_id=None, allow_cursor=True):
+        def fake_gen(prompt, refs=None, *, preferred=None, project_id=None, shot_id=None, allow_cursor=True, require_references=False):
             counter["n"] += 1
             return (img_b if "profile" in str(shot_id) and counter["n"] > 3 else img_a), "openai", []
 

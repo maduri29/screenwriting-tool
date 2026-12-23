@@ -40,6 +40,7 @@ MAX_IMPORT_PDF_BYTES = 35 * 1024 * 1024
 router = APIRouter(tags=["storyboard"])
 
 _PROFILE_LOCKS: dict[str, threading.RLock] = {}
+_EXPORT_LOCKS: dict[str, threading.RLock] = {}
 _LOCKS_GUARD = threading.Lock()
 
 
@@ -47,6 +48,12 @@ def _profile_project_lock(project_id: str) -> threading.RLock:
     """Keep profile approval and deletion out of an in-flight regeneration."""
     with _LOCKS_GUARD:
         return _PROFILE_LOCKS.setdefault(project_id, threading.RLock())
+
+
+def _export_project_lock(project_id: str) -> threading.RLock:
+    """Serialize video exports per project without holding project_write_lock during ffmpeg."""
+    with _LOCKS_GUARD:
+        return _EXPORT_LOCKS.setdefault(project_id, threading.RLock())
 
 
 def _serialize_by_project(lock_for):
@@ -66,6 +73,7 @@ def _serialize_by_project(lock_for):
 
 _serialize_project_mutation = _serialize_by_project(project_write_lock)
 _serialize_profile_mutation = _serialize_by_project(_profile_project_lock)
+_serialize_export = _serialize_by_project(_export_project_lock)
 
 
 def _require_project_id(project_id: str | None) -> str:
@@ -2178,16 +2186,24 @@ def api_prepro_bootstrap(
     return payload
 
 
-def _animatic_dialogue(bundle: dict[str, Any], shot: dict[str, Any]) -> list[tuple[str, str]]:
+def _has_verified_drawn_dialogue(bundle: dict[str, Any], shot: dict[str, Any]) -> bool:
     from storyboard.generation_policy import still_has_drawn_dialogue
 
     entry = (((bundle.get("verify") or {}).get("by_shot") or {}).get(shot["id"]) or {})
     attempts = entry.get("attempts") or []
     items = (attempts[-1].get("items") if attempts and entry.get("accepted") is not False else None)
     items = items or entry.get("items") or entry.get("checklist") or []
-    if still_has_drawn_dialogue(bundle, shot) and any(
-        item.get("category") in ("dialogue_text", "text") and item.get("pass") is True for item in items
-    ):
+    return bool(
+        still_has_drawn_dialogue(bundle, shot)
+        and any(
+            item.get("category") in ("dialogue_text", "text") and item.get("pass") is True
+            for item in items
+        )
+    )
+
+
+def _animatic_dialogue(bundle: dict[str, Any], shot: dict[str, Any]) -> list[tuple[str, str]]:
+    if _has_verified_drawn_dialogue(bundle, shot):
         return []
 
     turns = []
@@ -2206,7 +2222,7 @@ def _animatic_dialogue(bundle: dict[str, Any], shot: dict[str, Any]) -> list[tup
 
 
 @router.post("/api/prepro/assemble")
-@_serialize_project_mutation
+@_serialize_export
 def api_prepro_assemble(
     project_id: str = Query(..., min_length=8, max_length=64),
     body: AssembleBody = AssembleBody(),
@@ -2225,10 +2241,12 @@ def api_prepro_assemble(
             result = assemble_motion(pid, sequence_id, subtitles=body.subtitles)
         except (MotionError, MediaError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
-        all_shots = (read_bundle(pid).get("shot_plan") or {}).get("shots") or []
+        with project_write_lock(pid):
+            all_shots = (read_bundle(pid).get("shot_plan") or {}).get("shots") or []
         return {"ok": True, "mode": "motion", "sequence_id": sequence_id, "assets": list_project_assets(pid, all_shots), **result}
 
-    bundle = read_bundle(pid)
+    with project_write_lock(pid):
+        bundle = read_bundle(pid)
     shots = (bundle.get("shot_plan") or {}).get("shots") or []
     if sequence_id:
         shots = [s for s in shots if s.get("sequence_id") == sequence_id]
@@ -2347,9 +2365,10 @@ def api_prepro_assemble(
         if cam_bits:
             header_parts.append(cam_bits)
         header_text = "  ·  ".join(header_parts)
-        action_text = "" if body.caption_mode == "silent" else str(shot.get("action") or "").strip()
+        drawn_dialogue = body.caption_mode != "silent" and _has_verified_drawn_dialogue(bundle, shot)
+        action_text = "" if (body.caption_mode == "silent" or drawn_dialogue) else str(shot.get("action") or "").strip()
 
-        turns = _animatic_dialogue(bundle, shot) if body.caption_mode != "silent" else []
+        turns = [] if (body.caption_mode == "silent" or drawn_dialogue) else _animatic_dialogue(bundle, shot)
         lines = [action_text] if action_text and not turns else []
 
         base_dur = float(shot.get("duration_s") or 3.5)
@@ -2447,7 +2466,8 @@ def api_prepro_assemble(
             video=dump.file(mp4.name, mp4.read_bytes()),
             skipped_stubs=skipped_stubs,
         )
-    all_shots = (read_bundle(pid).get("shot_plan") or {}).get("shots") or []
+    with project_write_lock(pid):
+        all_shots = (read_bundle(pid).get("shot_plan") or {}).get("shots") or []
     assets = list_project_assets(pid, all_shots)
     return {
         "ok": True,
