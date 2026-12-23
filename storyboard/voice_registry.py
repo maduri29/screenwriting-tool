@@ -16,7 +16,7 @@ from typing import Any
 from storyboard import audio_mix, elevenlabs_client
 from storyboard.generation_policy import atomic_json, utc_now
 from storyboard.offline_mode import offline_mode
-from storyboard.prepro_store import SAFE_NAME, assets_dir, read_bundle, write_bundle
+from storyboard.prepro_store import SAFE_NAME, assets_dir, project_write_lock, read_bundle, write_bundle
 
 ALLOWED_SAMPLE_EXT = frozenset({".mp3", ".wav", ".m4a", ".aac", ".ogg", ".oga", ".webm", ".flac"})
 MAX_SAMPLE_BYTES = 25 * 1024 * 1024
@@ -54,14 +54,15 @@ def _character(bundle: dict[str, Any], character_id: str) -> dict[str, Any]:
 
 
 def _update_voice(project_id: str, character_id: str, mutate) -> dict[str, Any]:
-    bundle = read_bundle(project_id)
-    char = _character(bundle, character_id)
-    voice = dict(char.get("voice") or {})
-    result = mutate(voice)
-    voice = voice if result is None else result
-    char["voice"] = voice
-    write_bundle(project_id, bundle)
-    return voice
+    with project_write_lock(project_id):
+        bundle = read_bundle(project_id)
+        char = _character(bundle, character_id)
+        voice = dict(char.get("voice") or {})
+        result = mutate(voice)
+        voice = voice if result is None else result
+        char["voice"] = voice
+        write_bundle(project_id, bundle)
+        return voice
 
 
 def character_voice(bundle: dict[str, Any], character_id: str) -> dict[str, Any]:

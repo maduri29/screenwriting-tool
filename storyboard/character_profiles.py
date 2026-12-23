@@ -12,6 +12,7 @@ import json
 import os
 import re
 import shutil
+from uuid import uuid4
 from pathlib import Path
 from typing import Any
 
@@ -118,6 +119,23 @@ def _valid_view_path(project_id: str, rel_path: Any) -> str | None:
     return full.relative_to(root).as_posix()
 
 
+def approved_profile_record(character: dict[str, Any]) -> dict[str, Any] | None:
+    """Return approved metadata, including during review of a replacement."""
+    profile = character.get("profile")
+    if isinstance(profile, dict) and profile.get("status") == "pending_review":
+        profile = profile.get("previous_approved")
+    if not isinstance(profile, dict) or profile.get("status") != "approved":
+        return None
+    return profile
+
+
+def _active_profile(project_id: str, character: dict[str, Any]) -> dict[str, Any] | None:
+    profile = approved_profile_record(character)
+    if not profile or is_profile_stale(project_id, {**character, "profile": profile}):
+        return None
+    return profile
+
+
 def has_approved_profile(project_id: str, character: dict[str, Any]) -> bool:
     """True when the character has an approved profile with at least one usable view."""
     return approved_profile_primary_path(project_id, character) is not None
@@ -125,8 +143,8 @@ def has_approved_profile(project_id: str, character: dict[str, Any]) -> bool:
 
 def approved_profile_primary_path(project_id: str, character: dict[str, Any]) -> str | None:
     """Return the first usable approved profile view path in front -> 3/4 -> profile order."""
-    profile = character.get("profile")
-    if not isinstance(profile, dict) or profile.get("status") != "approved":
+    profile = _active_profile(project_id, character)
+    if not profile:
         return None
     views = profile.get("views")
     if not isinstance(views, dict):
@@ -148,8 +166,8 @@ def select_character_profile_view(
     semantic_plan: dict[str, Any] | None = None,
 ) -> tuple[str, str] | None:
     """Choose the best approved profile angle for the planned shot framing."""
-    profile = character.get("profile")
-    if not isinstance(profile, dict) or profile.get("status") != "approved":
+    profile = _active_profile(project_id, character)
+    if not profile:
         return None
     views = profile.get("views")
     if not isinstance(views, dict):
@@ -462,6 +480,7 @@ def _build_view_anchors(
     source_bytes: bytes | None,
     source_rel: str,
     generated_views: dict[str, dict[str, Any]],
+    staged: dict[str, bytes],
 ) -> list[dict[str, Any]]:
     name = _clean(character.get("name") or character.get("id"), 120) or "character"
     anchors: list[dict[str, Any]] = []
@@ -490,9 +509,11 @@ def _build_view_anchors(
         if not prior_rel:
             continue
         prior_path = root / prior_rel
-        if not _usable_file(prior_path):
-            continue
-        raw = prior_path.read_bytes()
+        raw = staged.get(prior_rel)
+        if raw is None:
+            if not _usable_file(prior_path):
+                continue
+            raw = prior_path.read_bytes()
         if mode == "script_to_face":
             role = (
                 f"authoritative exact face identity for {name} ({prior_view} profile view): "
@@ -566,10 +587,10 @@ def generate_character_profile(
     source_bytes = (root / source_rel).read_bytes() if source_rel else None
 
     existing_profile = dict(character.get("profile") or {})
-    mode_changed = bool(existing_profile.get("mode") and existing_profile.get("mode") != resolved_mode)
+    reset_views = is_profile_stale(project_id, character) or bool(existing_profile.get("mode") and existing_profile.get("mode") != resolved_mode)
     existing_views: dict[str, dict[str, Any]] = (
         {}
-        if mode_changed
+        if reset_views
         else {
             k: dict(v)
             for k, v in (existing_profile.get("views") or {}).items()
@@ -578,7 +599,7 @@ def generate_character_profile(
     )
 
     spec = existing_profile.get("spec")
-    if force or mode_changed or not isinstance(spec, dict) or not spec.get("summary"):
+    if force or reset_views or not isinstance(spec, dict) or not spec.get("summary"):
         with audit_scope(
             project_id=project_id,
             operation="character_profile_spec",
@@ -593,6 +614,8 @@ def generate_character_profile(
             )
 
     generated_summary: dict[str, Any] = {}
+    staged: dict[str, bytes] = {}
+    revision = uuid4().hex
     for view in ordered_views:
         anchors = _build_view_anchors(
             root,
@@ -602,6 +625,7 @@ def generate_character_profile(
             source_bytes,
             source_rel,
             existing_views,
+            staged,
         )
         prompt = build_profile_view_prompt(
             character,
@@ -623,8 +647,8 @@ def generate_character_profile(
                 shot_id=f"profile-{character_id}-{view}",
                 allow_cursor=False,
             )
-        rel = f"profiles/{character_id}/{view}.png"
-        atomic_bytes(root / rel, raw)
+        rel = f"profiles/{character_id}/{revision}/{view}.png"
+        staged[rel] = raw
 
         with audit_scope(
             project_id=project_id,
@@ -657,6 +681,10 @@ def generate_character_profile(
             "verification_status": verification.get("status"),
         }
 
+    # Publish immutable review files only after every provider call succeeds.
+    for rel, raw in staged.items():
+        atomic_bytes(root / rel, raw)
+
     profile_record = {
         "schema_version": "character-profile-v1",
         "mode": resolved_mode,
@@ -668,6 +696,9 @@ def generate_character_profile(
         "generated_at": utc_now(),
         "approved_at": None,
     }
+    previous = _active_profile(project_id, character)
+    if previous:
+        profile_record["previous_approved"] = previous
     character["profile"] = profile_record
     bible["characters"] = [
         character if row.get("id") == character_id else row for row in characters
@@ -704,6 +735,9 @@ def approve_character_profile(
     if not usable:
         raise ValueError("Generate at least one character profile view before approving.")
 
+    if is_profile_stale(project_id, character):
+        raise ValueError("Likeness changed. Regenerate the profile before approval.")
+    profile.pop("previous_approved", None)
     profile["status"] = "approved"
     profile["approved_at"] = utc_now()
     character["profile"] = profile

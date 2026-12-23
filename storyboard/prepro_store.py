@@ -5,6 +5,7 @@ import copy
 import json
 import os
 import re
+import threading
 from contextlib import contextmanager
 from contextvars import ContextVar
 from pathlib import Path
@@ -17,6 +18,16 @@ PLAYBOOKS_DIR = PACKAGE_DIR / "playbooks"
 STYLE_TEMPLATES_DIR = PLAYBOOKS_DIR / "style_templates"
 
 SAFE_NAME = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$")
+
+
+_PROJECT_LOCKS: dict[str, threading.RLock] = {}
+_PROJECT_LOCKS_GUARD = threading.Lock()
+
+
+def project_write_lock(project_id: str) -> threading.RLock:
+    """Serialize bundle read-modify-write operations within the server process."""
+    with _PROJECT_LOCKS_GUARD:
+        return _PROJECT_LOCKS.setdefault(project_id.strip(), threading.RLock())
 
 
 def project_root(project_id: str) -> Path:
@@ -454,6 +465,8 @@ def merge_preserve_manual(
             for s in old_seqs
         }
         look_fields = (
+            "location_master_plate_path",
+            "camera_axis",
             "look_ref_paths",
             "look_detail_summary",
             "look_detail_clauses",

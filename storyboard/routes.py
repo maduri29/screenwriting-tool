@@ -6,6 +6,7 @@ import os
 import re
 import threading
 from functools import wraps
+from inspect import signature
 from pathlib import Path
 from typing import Any, Literal
 
@@ -19,6 +20,7 @@ from writing.draft_store import (
     write_draft,
 )
 from writing.screenplay_import import import_pdf_bytes
+from storyboard.prepro_store import project_write_lock
 from storyboard.execution_dump import (
     begin_stage,
     bundle_changes,
@@ -36,60 +38,33 @@ MAX_IMPORT_PDF_BYTES = 35 * 1024 * 1024
 
 router = APIRouter(tags=["storyboard"])
 
-_WARDROBE_LOCKS: dict[str, threading.RLock] = {}
-_WARDROBE_LOCKS_GUARD = threading.Lock()
-_GENERATION_LOCKS: dict[str, threading.RLock] = {}
-_GENERATION_LOCKS_GUARD = threading.Lock()
 _PROFILE_LOCKS: dict[str, threading.RLock] = {}
-_PROFILE_LOCKS_GUARD = threading.Lock()
-
-
-def _wardrobe_project_lock(project_id: str) -> threading.RLock:
-    """Serialize paid wardrobe mutations so concurrent UI clicks cannot lose state."""
-    with _WARDROBE_LOCKS_GUARD:
-        return _WARDROBE_LOCKS.setdefault(project_id, threading.RLock())
-
-
-def _serialize_wardrobe_mutation(func):
-    @wraps(func)
-    def locked(*args, **kwargs):
-        project_id = str(kwargs.get("project_id") or "")
-        with _wardrobe_project_lock(project_id):
-            return func(*args, **kwargs)
-
-    return locked
-
-
-def _generation_project_lock(project_id: str) -> threading.RLock:
-    """Prevent two tabs from charging for or overwriting the same beat."""
-    with _GENERATION_LOCKS_GUARD:
-        return _GENERATION_LOCKS.setdefault(project_id, threading.RLock())
-
-
-def _serialize_generation_mutation(func):
-    @wraps(func)
-    def locked(*args, **kwargs):
-        project_id = str(kwargs.get("project_id") or "")
-        with _generation_project_lock(project_id):
-            return func(*args, **kwargs)
-
-    return locked
+_LOCKS_GUARD = threading.Lock()
 
 
 def _profile_project_lock(project_id: str) -> threading.RLock:
-    """Serialize character-profile mutations per project."""
-    with _PROFILE_LOCKS_GUARD:
+    """Keep profile approval and deletion out of an in-flight regeneration."""
+    with _LOCKS_GUARD:
         return _PROFILE_LOCKS.setdefault(project_id, threading.RLock())
 
 
-def _serialize_profile_mutation(func):
-    @wraps(func)
-    def locked(*args, **kwargs):
-        project_id = str(kwargs.get("project_id") or "")
-        with _profile_project_lock(project_id):
-            return func(*args, **kwargs)
+def _serialize_by_project(lock_for):
+    def decorate(func):
+        params = signature(func)
 
-    return locked
+        @wraps(func)
+        def locked(*args, **kwargs):
+            project_id = params.bind(*args, **kwargs).arguments["project_id"]
+            with lock_for(project_id.strip()):
+                return func(*args, **kwargs)
+
+        return locked
+
+    return decorate
+
+
+_serialize_project_mutation = _serialize_by_project(project_write_lock)
+_serialize_profile_mutation = _serialize_by_project(_profile_project_lock)
 
 
 def _require_project_id(project_id: str | None) -> str:
@@ -416,6 +391,7 @@ def _character_slug(name: str) -> str:
 
 
 @router.put("/api/prepro/character")
+@_serialize_project_mutation
 def api_prepro_character_update(
     body: CharacterUpdateBody,
     project_id: str = Query(..., min_length=8, max_length=64),
@@ -460,6 +436,7 @@ def api_prepro_character_update(
 
 
 @router.post("/api/prepro/character")
+@_serialize_project_mutation
 def api_prepro_character_create(
     body: CharacterCreateBody,
     project_id: str = Query(..., min_length=8, max_length=64),
@@ -507,6 +484,7 @@ def api_prepro_character_create(
 
 
 @router.delete("/api/prepro/character")
+@_serialize_project_mutation
 def api_prepro_character_delete(
     project_id: str = Query(..., min_length=8, max_length=64),
     character_id: str = Query(..., min_length=1, max_length=128),
@@ -552,8 +530,10 @@ def api_prepro_character_delete(
     return {"ok": True, "deleted": character_id, "characters": payload["characters"]}
 
 
-def _save_likeness_image(pid: str, character_id: str, raw: bytes) -> dict[str, Any]:
+@_serialize_project_mutation
+def _save_likeness_image(project_id: str, character_id: str, raw: bytes) -> dict[str, Any]:
     """Normalize bytes with Pillow, write likeness asset, update bible. Raises HTTPException."""
+    pid = project_id
     import io
     import uuid
 
@@ -608,7 +588,7 @@ def _save_likeness_image(pid: str, character_id: str, raw: bytes) -> dict[str, A
 
 
 @router.post("/api/prepro/character/likeness")
-async def api_prepro_character_likeness_upload(
+def api_prepro_character_likeness_upload(
     project_id: str = Query(..., min_length=8, max_length=64),
     character_id: str = Query(..., min_length=1, max_length=128),
     file: UploadFile = File(...),
@@ -617,7 +597,7 @@ async def api_prepro_character_likeness_upload(
     content_type = (file.content_type or "").lower()
     if not content_type.startswith("image/"):
         raise HTTPException(status_code=400, detail="Upload must be an image.")
-    raw = await file.read()
+    raw = file.file.read()
     return _save_likeness_image(pid, character_id, raw)
 
 
@@ -670,6 +650,7 @@ def api_prepro_character_likeness_from_search(
 
 
 @router.delete("/api/prepro/character/likeness")
+@_serialize_project_mutation
 def api_prepro_character_likeness_delete(
     project_id: str = Query(..., min_length=8, max_length=64),
     character_id: str = Query(..., min_length=1, max_length=128),
@@ -720,7 +701,7 @@ def api_prepro_character_profile_generate(
 ) -> dict[str, Any]:
     pid = _require_project_id(project_id)
     from storyboard.character_profiles import generate_character_profile
-    from storyboard.cost_audit import build_report, finish_run, start_run
+    from storyboard.cost_audit import audit_scope, build_report, finish_run, start_run
     from storyboard.image_providers import ImageProviderError
     from storyboard.prepro_store import SAFE_NAME, read_bundle, write_bundle
 
@@ -728,16 +709,26 @@ def api_prepro_character_profile_generate(
         raise HTTPException(status_code=400, detail="Invalid character id.")
     run_id = start_run(pid, {"label": f"character profile {character_id}", "scope": "cast_profile", "target_count": len(body.views or (1, 2, 3))})["run_id"]
     try:
-        bundle, result = generate_character_profile(
-            pid,
-            read_bundle(pid),
-            character_id,
-            mode=body.mode,
-            views=body.views,
-            provider=body.provider,
-            force=body.force,
-        )
-        write_bundle(pid, bundle)
+        with project_write_lock(pid):
+            snapshot = read_bundle(pid)
+        with audit_scope(project_id=pid, run_id=run_id):
+            _, result = generate_character_profile(
+                pid,
+                snapshot,
+                character_id,
+                mode=body.mode,
+                views=body.views,
+                provider=body.provider,
+                force=body.force,
+            )
+        # Keep unrelated edits made while the provider was running.
+        with project_write_lock(pid):
+            latest = read_bundle(pid)
+            character = next((row for row in latest["bible"]["characters"] if row["id"] == character_id), None)
+            if character is None:
+                raise KeyError("Character removed during generation")
+            character["profile"] = result["profile"]
+            write_bundle(pid, latest)
         finish_run(pid, run_id, "completed")
     except KeyError as exc:
         finish_run(pid, run_id, "error")
@@ -762,6 +753,7 @@ def api_prepro_character_profile_generate(
 
 @router.post("/api/prepro/character/profile/approve")
 @_serialize_profile_mutation
+@_serialize_project_mutation
 def api_prepro_character_profile_approve(
     project_id: str = Query(..., min_length=8, max_length=64),
     character_id: str = Query(..., min_length=1, max_length=128),
@@ -794,6 +786,7 @@ def api_prepro_character_profile_approve(
 
 @router.delete("/api/prepro/character/profile")
 @_serialize_profile_mutation
+@_serialize_project_mutation
 def api_prepro_character_profile_delete(
     project_id: str = Query(..., min_length=8, max_length=64),
     character_id: str = Query(..., min_length=1, max_length=128),
@@ -821,8 +814,7 @@ def api_prepro_character_profile_delete(
 
 
 @router.get("/api/prepro")
-@_serialize_wardrobe_mutation
-@_serialize_generation_mutation
+@_serialize_project_mutation
 def api_prepro_get(project_id: str = Query(..., min_length=8, max_length=64)) -> dict[str, Any]:
     pid = _require_project_id(project_id)
     from writing.draft_store import read_draft
@@ -942,6 +934,7 @@ def _dump_merge(pid: str, previous: dict[str, Any], computed: dict[str, Any], me
 
 
 @router.post("/api/prepro/compute")
+@_serialize_project_mutation
 def api_prepro_compute(
     project_id: str = Query(..., min_length=8, max_length=64),
 ) -> dict[str, Any]:
@@ -1034,7 +1027,7 @@ def _dump_wardrobe_image(pid: str, stage: str, request: dict[str, Any], result: 
 
 
 @router.get("/api/prepro/wardrobe")
-@_serialize_wardrobe_mutation
+@_serialize_project_mutation
 def api_prepro_wardrobe_get(
     project_id: str = Query(..., min_length=8, max_length=64),
 ) -> dict[str, Any]:
@@ -1049,7 +1042,7 @@ def api_prepro_wardrobe_get(
 
 
 @router.post("/api/prepro/wardrobe/analyze")
-@_serialize_wardrobe_mutation
+@_serialize_project_mutation
 def api_prepro_wardrobe_analyze(
     body: WardrobeAnalyzeBody,
     project_id: str = Query(..., min_length=8, max_length=64),
@@ -1090,7 +1083,7 @@ def api_prepro_wardrobe_analyze(
 
 
 @router.put("/api/prepro/wardrobe/assignment")
-@_serialize_wardrobe_mutation
+@_serialize_project_mutation
 def api_prepro_wardrobe_assign(
     body: WardrobeAssignBody,
     project_id: str = Query(..., min_length=8, max_length=64),
@@ -1110,7 +1103,7 @@ def api_prepro_wardrobe_assign(
 
 
 @router.post("/api/prepro/wardrobe/item/generate")
-@_serialize_wardrobe_mutation
+@_serialize_project_mutation
 def api_prepro_wardrobe_item_generate(
     body: WardrobeGenerateBody,
     project_id: str = Query(..., min_length=8, max_length=64),
@@ -1146,7 +1139,7 @@ def api_prepro_wardrobe_item_generate(
 
 
 @router.post("/api/prepro/wardrobe/try-on")
-@_serialize_wardrobe_mutation
+@_serialize_project_mutation
 def api_prepro_wardrobe_tryon(
     body: WardrobeTryonBody,
     project_id: str = Query(..., min_length=8, max_length=64),
@@ -1189,7 +1182,8 @@ def api_prepro_wardrobe_tryon(
 
 
 @router.post("/api/prepro/wardrobe/item/upload")
-async def api_prepro_wardrobe_item_upload(
+@_serialize_project_mutation
+def api_prepro_wardrobe_item_upload(
     file: UploadFile = File(...),
     project_id: str = Query(..., min_length=8, max_length=64),
     wardrobe_id: str = Query(..., min_length=1, max_length=128),
@@ -1200,7 +1194,7 @@ async def api_prepro_wardrobe_item_upload(
 
     if not SAFE_NAME.match(wardrobe_id):
         raise HTTPException(status_code=400, detail="Invalid wardrobe id.")
-    raw = await file.read()
+    raw = file.file.read()
     if not raw or len(raw) > 15 * 1024 * 1024:
         raise HTTPException(status_code=400, detail="Wardrobe image must be between 1 byte and 15 MB.")
     suffix = Path(file.filename or "wardrobe.png").suffix.lower()
@@ -1300,6 +1294,7 @@ class SequenceUpdateBody(BaseModel):
 
 
 @router.put("/api/prepro/sequence")
+@_serialize_project_mutation
 def api_prepro_sequence_update(
     body: SequenceUpdateBody,
     project_id: str = Query(..., min_length=8, max_length=64),
@@ -1531,6 +1526,7 @@ def api_prepro_continuity_verify(
 
 
 @router.post("/api/prepro/location/master")
+@_serialize_project_mutation
 def api_prepro_location_master(
     body: LocationMasterBody,
     project_id: str = Query(..., min_length=8, max_length=64),
@@ -1577,7 +1573,7 @@ def api_prepro_audit_finish(
 
 
 @router.post("/api/prepro/generate")
-@_serialize_generation_mutation
+@_serialize_project_mutation
 def api_prepro_generate(
     body: GenerateBody,
     project_id: str = Query(..., min_length=8, max_length=64),
@@ -1753,6 +1749,7 @@ def api_prepro_look_session_frame(
 
 
 @router.post("/api/prepro/look/apply-selection")
+@_serialize_project_mutation
 def api_prepro_look_apply_selection(
     body: LookApplySelectionBody,
     project_id: str = Query(..., min_length=8, max_length=64),
@@ -1851,6 +1848,7 @@ def api_prepro_look_apply_selection(
 
 
 @router.post("/api/prepro/look/confirm")
+@_serialize_project_mutation
 def api_prepro_look_confirm(
     body: LookConfirmBody,
     project_id: str = Query(..., min_length=8, max_length=64),
@@ -1920,7 +1918,8 @@ def api_prepro_look_confirm(
 
 
 @router.post("/api/prepro/look/upload")
-async def api_prepro_look_upload(
+@_serialize_project_mutation
+def api_prepro_look_upload(
     project_id: str = Query(..., min_length=8, max_length=64),
     sequence_id: str | None = Query(default=None, max_length=128),
     file: UploadFile = File(...),
@@ -1930,7 +1929,7 @@ async def api_prepro_look_upload(
     from storyboard.prepro_store import SAFE_NAME, assets_dir, read_bundle, write_bundle
     from storyboard.youtube_look_refs import refresh_look_details
 
-    raw = await file.read()
+    raw = file.file.read()
     if len(raw) < 32 or len(raw) > 12 * 1024 * 1024:
         raise HTTPException(status_code=400, detail="Image too small or too large.")
     name = (file.filename or "look.jpg").rsplit("/", 1)[-1]
@@ -1994,6 +1993,7 @@ async def api_prepro_look_upload(
 
 
 @router.post("/api/prepro/sync-codex")
+@_serialize_project_mutation
 def api_prepro_sync_codex(
     body: SyncCodexBody,
     project_id: str = Query(..., min_length=8, max_length=64),
@@ -2025,7 +2025,8 @@ def api_prepro_sync_codex(
 
 
 @router.post("/api/prepro/bootstrap")
-async def api_prepro_bootstrap(
+@_serialize_project_mutation
+def api_prepro_bootstrap(
     project_id: str = Query(..., min_length=8, max_length=64),
     file: UploadFile = File(...),
     title: str = Query(default=""),
@@ -2036,7 +2037,7 @@ async def api_prepro_bootstrap(
     name = (file.filename or "").lower()
     if not name.endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Please upload a .pdf file.")
-    data = await file.read()
+    data = file.file.read()
     if len(data) > MAX_IMPORT_PDF_BYTES:
         raise HTTPException(
             status_code=400,
@@ -2152,6 +2153,7 @@ def api_prepro_assemble(
 
     frame_paths: list[Path] = []
     durations: list[float] = []
+    rendered_still = False
     skipped_stubs: list[str] = []
     frame_plan: list[dict[str, Any]] = []
 
@@ -2187,6 +2189,7 @@ def api_prepro_assemble(
             skipped_stubs.append(shot["id"])
             continue
 
+        rendered_still = True
         cur_seq_id = str(shot.get("sequence_id") or "")
         scene_num = int(seq_order.get(cur_seq_id) or (seq_by_id.get(cur_seq_id) or {}).get("scene_index") or 1)
         if not sequence_id and cur_seq_id and cur_seq_id != prev_seq_id:
@@ -2197,7 +2200,8 @@ def api_prepro_assemble(
             slug_detail = ""
             if seq_times:
                 span = seq_times[0] if seq_times[0] == seq_times[-1] else f"{seq_times[0]}  –  {seq_times[-1]}"
-                slug_detail = f"{span}  ·  {seq_meta.get('tod') or 'Evening'}".strip()
+                tod = str(seq_meta.get("tod") or "").strip()
+                slug_detail = f"{span}  ·  {tod}" if tod and tod.lower() != span.lower() else span
             else:
                 slug_detail = str(seq_meta.get("tod") or "")
                 if slug_detail and slug_detail.lower() in slug_sub.lower():
@@ -2317,7 +2321,7 @@ def api_prepro_assemble(
                 }
             )
 
-    if not frame_paths:
+    if not rendered_still:
         raise HTTPException(
             status_code=400,
             detail="No selected/candidate images. Generate stills first."

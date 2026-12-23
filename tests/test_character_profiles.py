@@ -133,13 +133,32 @@ class CharacterProfileUnitTests(unittest.TestCase):
                 self.assertEqual(profile["status"], "pending_review")
                 self.assertIsNone(profile["approved_at"])
                 for view in ("front", "three_quarter", "profile"):
-                    self.assertTrue((root / f"profiles/char_maya/{view}.png").is_file())
+                    self.assertTrue((root / profile["views"][view]["path"]).is_file())
                     self.assertTrue(profile["views"][view]["verified"])
                 self.assertFalse(is_profile_stale("proj_1", char))
+
+                approved, _ = approve_character_profile("proj_1", updated, "char_maya")
+                char = approved["bible"]["characters"][0]
+                front = root / profile["views"]["front"]["path"]
+                original = front.read_bytes()
+                with patch("storyboard.image_providers.generate_with_fallback", side_effect=[
+                    (_png_bytes(), "openai", []), RuntimeError("failed second view")
+                ]), self.assertRaises(RuntimeError):
+                    generate_character_profile("proj_1", approved, "char_maya")
+                self.assertEqual(front.read_bytes(), original)
+                pending, _ = generate_character_profile("proj_1", approved, "char_maya", views=["front"])
+                pending_char = pending["bible"]["characters"][0]
+                self.assertEqual(
+                    select_character_profile_view("proj_1", pending_char, {"angle": "frontal"}),
+                    (profile["views"]["front"]["path"], "front"),
+                )
 
                 # Changing the likeness photo marks the photo-anchored profile stale.
                 (root / "likeness/char_maya/source.png").write_bytes(_png_bytes((200, 30, 30)))
                 self.assertTrue(is_profile_stale("proj_1", char))
+                self.assertIsNone(select_character_profile_view("proj_1", char, {}))
+                refreshed, _ = generate_character_profile("proj_1", approved, "char_maya", views=["front"])
+                self.assertEqual(list(refreshed["bible"]["characters"][0]["profile"]["views"]), ["front"])
 
     def test_script_to_face_chains_views_and_requires_front_first(self) -> None:
         bundle = _sample_bundle(with_likeness=False)
@@ -234,18 +253,19 @@ class CharacterProfileUnitTests(unittest.TestCase):
                 b2, _ = approve_character_profile("proj_1", b1, "char_maya")
                 char = b2["bible"]["characters"][0]
 
+                views = char["profile"]["views"]
                 # Angle routing
                 self.assertEqual(
                     select_character_profile_view("proj_1", char, {"angle": "profile", "shot_size": "MS"}),
-                    ("profiles/char_maya/profile.png", "profile"),
+                    (views["profile"]["path"], "profile"),
                 )
                 self.assertEqual(
                     select_character_profile_view("proj_1", char, {"angle": "eye-level", "shot_size": "CU"}),
-                    ("profiles/char_maya/front.png", "front"),
+                    (views["front"]["path"], "front"),
                 )
                 self.assertEqual(
                     select_character_profile_view("proj_1", char, {"angle": "eye-level", "shot_size": "MS"}),
-                    ("profiles/char_maya/three_quarter.png", "three_quarter"),
+                    (views["three_quarter"]["path"], "three_quarter"),
                 )
 
                 # Integrated into reference loader, mapped check, checklist scoping, and wardrobe try-on
@@ -256,7 +276,7 @@ class CharacterProfileUnitTests(unittest.TestCase):
                     semantic_plan={"active_character_ids": ["char_maya"]},
                 )
                 self.assertEqual(len(refs), 1)
-                self.assertEqual(refs[0]["relative_path"], "profiles/char_maya/three_quarter.png")
+                self.assertEqual(refs[0]["relative_path"], views["three_quarter"]["path"])
                 self.assertIn("approved neutral three_quarter character profile", refs[0]["role"])
                 self.assertIn("char_maya", _mapped_characters(b2))
 
@@ -279,6 +299,44 @@ class CharacterProfileUnitTests(unittest.TestCase):
                 b_del = delete_character_profile("proj_1", b2, "char_maya")
                 self.assertNotIn("profile", b_del["bible"]["characters"][0])
                 self.assertFalse((root / "profiles/char_maya").exists())
+
+    def test_profile_audit_and_interleaved_project_edit(self) -> None:
+        from concurrent.futures import ThreadPoolExecutor
+        from storyboard.cost_audit import record_call
+        from storyboard.prepro_store import read_bundle
+        from storyboard.routes import CharacterUpdateBody, api_prepro_character_update
+
+        pid = "profile-edit-01"
+
+        def generate(*args, **kwargs):
+            edit = pool.submit(
+                api_prepro_character_update,
+                CharacterUpdateBody(notes="Updated"),
+                project_id=pid,
+                character_id="char_maya",
+            )
+            edit.result(timeout=5)
+            record_call(provider="openai", endpoint="images.generate", model="gpt-image-1", status="ok")
+            return _png_bytes(), "openai", []
+
+        with (
+            ThreadPoolExecutor(max_workers=1) as pool,
+            tempfile.TemporaryDirectory() as tmp,
+            patch("writing.draft_store.DRAFT_DIR", Path(tmp)),
+            patch("storyboard.prepro_store.DRAFT_DIR", Path(tmp)),
+            patch.dict(os.environ, {"SCRIPTBOX_OFFLINE": "1"}),
+            patch("storyboard.image_providers.generate_with_fallback", side_effect=generate),
+        ):
+            write_bundle(pid, _sample_bundle(with_likeness=False))
+            response = TestClient(app).post(
+                f"/api/prepro/character/profile/generate?project_id={pid}&character_id=char_maya",
+                json={"views": ["front"]},
+            )
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertIn("character_profile_generation", response.json()["audit"]["by_operation"])
+            character = read_bundle(pid)["bible"]["characters"][0]
+            self.assertEqual(character["notes"], "Updated")
+            self.assertIn("front", character["profile"]["views"])
 
     def test_offline_mode_and_api_routes(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

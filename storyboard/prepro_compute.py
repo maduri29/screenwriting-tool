@@ -1143,8 +1143,9 @@ def _aesthetic_clauses(
 def _has_identity_reference(character: dict[str, Any]) -> bool:
     if character.get("likeness_paths"):
         return True
-    profile = character.get("profile")
-    return isinstance(profile, dict) and profile.get("status") == "approved" and bool(profile.get("views"))
+    from storyboard.character_profiles import approved_profile_record
+
+    return bool((approved_profile_record(character) or {}).get("views"))
 
 
 def _current_grooming_lock(

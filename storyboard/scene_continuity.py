@@ -267,15 +267,36 @@ def _entity_matches_clause(label: str, clause: str) -> bool:
     return bool(re.search(rf"\b{re.escape(head)}\b", low_clause))
 
 
-def _story_time_labels(sequence_id: str, seq: dict[str, Any], seq_index: int) -> tuple[str, str, str]:
-    sid = str(sequence_id or "").lower()
-    heading = _clean(seq.get("source_scene_heading") or seq.get("scene_heading")).upper()
-    if re.search(r"(?:^|[^a-z0-9])(?:s2|seq_?2|scene_?2)(?:[^a-z0-9]|$)", sid) or heading.startswith("EXT.") or seq_index == 1:
-        return ("s2_early", "s2_mid", "s2_finale")
-    if re.search(r"(?:^|[^a-z0-9])(?:s1|seq_?1|scene_?1)(?:[^a-z0-9]|$)", sid) or heading.startswith("INT.") or seq_index == 0:
-        return ("s1_early", "s1_mid", "s1_late")
-    num = seq_index + 1 if seq_index >= 0 else 1
-    return (f"s{num}_early", f"s{num}_mid", f"s{num}_late")
+# Keep prompt text readable and resolve it to a video preset at render time.
+_SCENE_LIGHTING = {
+    "dawn": ("soft dawn light", "s2_early"),
+    "morning": ("gentle morning light", "s1_early"),
+    "day": ("natural daylight", "s1_early"),
+    "noon": ("bright midday light", "s1_early"),
+    "afternoon": ("warm afternoon light", "s1_mid"),
+    "sunset": ("low golden sunset light", "s1_late"),
+    "dusk": ("soft twilight", "s2_early"),
+    "evening": ("cool evening light", "s2_mid"),
+    "night": ("night lighting with deep shadows", "s2_finale"),
+}
+_TIME_GRADE_BY_LABEL.update({key: desc for key, (desc, _) in _SCENE_LIGHTING.items()})
+_VIDEO_GRADES = {desc: key for key, desc in _TIME_GRADE_BY_LABEL.items()}
+_VIDEO_GRADES.update({desc: preset for desc, preset in _SCENE_LIGHTING.values()})
+
+
+def video_grade_id(grade: str) -> str:
+    return _VIDEO_GRADES.get(grade, grade)
+
+
+def _scene_time(seq: dict[str, Any]) -> str:
+    aliases = {"sunrise": "dawn", "midday": "noon", "twilight": "dusk", "midnight": "night"}
+    for value in (seq.get("tod"), seq.get("source_scene_heading"), seq.get("scene_heading")):
+        suffix = re.split(r"\s*[-–—]\s*", _clean(value).lower())[-1]
+        for word in reversed(re.findall(r"[a-z]+", suffix)):
+            label = aliases.get(word, word)
+            if label in _SCENE_LIGHTING:
+                return label
+    return ""
 
 
 def get_sequence_master_plate(bundle: dict[str, Any], sequence_id: str) -> str:
@@ -347,7 +368,7 @@ def resolve_safe_camera_framing(
 
 def build_scene_continuity_ledger(bundle: dict[str, Any], sequence_id: str) -> dict[str, Any]:
     """Build deterministic silent-cast, prop-state, camera-axis, and time-grade ledger."""
-    seq_index, seq = _find_sequence(bundle, sequence_id)
+    _, seq = _find_sequence(bundle, sequence_id)
     shots = _sequence_shots(bundle, sequence_id)
     master_plate = get_sequence_master_plate(bundle, sequence_id)
     has_reverse = bool(
@@ -459,10 +480,9 @@ def build_scene_continuity_ledger(bundle: dict[str, Any], sequence_id: str) -> d
                 bucket["first_arrival_index"] = idx
                 bucket["first_arrival_label"] = label
 
-    # 3. Forward-fold per-beat ledger entries with monotonic story_time progression.
-    stage_labels = _story_time_labels(sequence_id, seq, seq_index)
+    # Keep lighting consistent until the screenplay specifies a change.
+    scene_time = _scene_time(seq)
     beats: dict[str, dict[str, Any]] = {}
-    total = len(shots)
     for idx, shot in enumerate(shots):
         sid = str(shot.get("id") or f"beat_{idx + 1}")
         present_silent: list[str] = []
@@ -509,16 +529,8 @@ def build_scene_continuity_ledger(bundle: dict[str, Any], sequence_id: str) -> d
             elif state == "cleared":
                 must_not_show.append(prop_label)
 
-        if total <= 1:
-            stage_idx = 0
-        else:
-            frac = idx / float(total - 1)
-            stage_idx = 0 if frac < (1.0 / 3.0) else (1 if frac < (2.0 / 3.0) else 2)
-        default_story_time = stage_labels[stage_idx]
-        default_time_grade = _TIME_GRADE_BY_LABEL.get(default_story_time, default_story_time)
-
-        story_time = _clean(shot.get("story_time")) or default_story_time
-        time_grade = _clean(shot.get("time_grade")) or default_time_grade
+        story_time = _clean(shot.get("story_time")) or scene_time
+        time_grade = _clean(shot.get("time_grade")) or _TIME_GRADE_BY_LABEL.get(story_time.lower(), "")
         framing = resolve_safe_camera_framing(
             shot,
             has_straight_on_master=bool(master_plate),

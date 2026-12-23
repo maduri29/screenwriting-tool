@@ -326,8 +326,9 @@ def _prepare_checklist_for_shot(
 def _character_has_identity_ref(character: dict[str, Any]) -> bool:
     if character.get("likeness_paths"):
         return True
-    profile = character.get("profile")
-    return isinstance(profile, dict) and profile.get("status") == "approved" and bool(profile.get("views"))
+    from storyboard.character_profiles import approved_profile_record
+
+    return bool((approved_profile_record(character) or {}).get("views"))
 
 
 def _scope_checklist_to_active_cast(

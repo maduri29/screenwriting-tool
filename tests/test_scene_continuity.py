@@ -120,23 +120,56 @@ class LedgerTests(unittest.TestCase):
         self.assertIn("full/untouched chai cups", beats["s1_03"]["must_not_show"])
         self.assertIn("chai cups", beats["s1_05"]["must_not_show"])
 
-    def test_story_time_is_monotonic_and_scene_aware(self) -> None:
-        order = ["s1_early", "s1_mid", "s1_late"]
-        beats = sc.build_scene_continuity_ledger(_bundle(), "s1")["beats"]
-        idx = [order.index(beats[s["id"]]["story_time"]) for s in _shots()]
-        self.assertEqual(idx, sorted(idx))
-        self.assertEqual(beats["s1_01"]["story_time"], "s1_early")
-        self.assertEqual(beats["s1_05"]["story_time"], "s1_late")
-        self.assertTrue(beats["s1_01"]["time_grade"])
+    def test_lighting_follows_scene_time_and_resolves_to_video_grade(self) -> None:
+        from storyboard.prepro_video import TIME_OF_DAY_GRADES
 
-        ext = [{"id": f"x{i}", "sequence_id": "s2", "action": "Rain."} for i in range(6)]
-        bundle = {
-            "sequences": {"sequences": [{"id": "s2", "scene_heading": "EXT. STREET - NIGHT"}]},
-            "shot_plan": {"shots": ext},
-        }
-        times = [b["story_time"] for b in sc.build_scene_continuity_ledger(bundle, "s2")["beats"].values()]
-        self.assertEqual(times[0], "s2_early")
-        self.assertEqual(times[-1], "s2_finale")
+        for heading, expected in (("INT. ROOM - NIGHT", "night"), ("EXT. STREET - DAY", "day")):
+            bundle = _bundle()
+            bundle["sequences"]["sequences"][0]["scene_heading"] = heading
+            beats = sc.build_scene_continuity_ledger(bundle, "s1")["beats"]
+            self.assertEqual({b["story_time"] for b in beats.values()}, {expected})
+            for beat in beats.values():
+                self.assertIn(sc.video_grade_id(beat["time_grade"]), TIME_OF_DAY_GRADES)
+
+    def test_auto_grade_changes_rendered_pixels(self) -> None:
+        from storyboard.prepro_video import compose_frame
+
+        beats = sc.build_scene_continuity_ledger(_bundle(), "s1")["beats"]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "source.png"
+            Image.new("RGB", (160, 90), (110, 110, 110)).save(source)
+            pixels = []
+            for i, grade in enumerate(("", beats["s1_01"]["time_grade"])):
+                frame = compose_frame(source, [], root / f"{i}.jpg", width=160, height=90, silent=True, time_grade=grade)
+                with Image.open(frame) as image:
+                    pixels.append(image.getpixel((80, 45)))
+            self.assertNotEqual(*pixels)
+
+    def test_recompute_preserves_manual_continuity(self) -> None:
+        from storyboard.prepro_store import merge_preserve_manual
+
+        old = _bundle()
+        old["sequences"]["sequences"][0].update(location_master_plate_path="master.png", camera_axis="east")
+        seq = merge_preserve_manual(old, _bundle())["sequences"]["sequences"][0]
+        self.assertEqual((seq["location_master_plate_path"], seq["camera_axis"]), ("master.png", "east"))
+
+    def test_title_card_alone_cannot_be_exported(self) -> None:
+        from fastapi import HTTPException
+        from storyboard.routes import api_prepro_assemble
+
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch("storyboard.routes._require_project_id", return_value="empty-test"),
+            patch("storyboard.prepro_store.assets_dir", return_value=Path(tmp)),
+            patch("storyboard.prepro_store.read_bundle", return_value=_bundle()),
+            patch("storyboard.prepro_video.compose_title_card"),
+            patch("storyboard.prepro_video.stitch_frames") as stitch,
+            self.assertRaises(HTTPException) as error,
+        ):
+            api_prepro_assemble(project_id="empty-test")
+        self.assertEqual(error.exception.status_code, 400)
+        stitch.assert_not_called()
 
     def test_explicit_story_time_and_grade_preserved(self) -> None:
         shots = _shots()

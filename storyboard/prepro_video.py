@@ -405,7 +405,10 @@ def compose_frame(
 
     with Image.open(image_path) as im:
         im = apply_lut(im.convert("RGB"), lut)
-        if time_grade and time_grade in TIME_OF_DAY_GRADES:
+        from storyboard.scene_continuity import video_grade_id
+
+        time_grade = video_grade_id(time_grade)
+        if time_grade in TIME_OF_DAY_GRADES:
             im = apply_lut(im, TIME_OF_DAY_GRADES[time_grade])
         # Upscale smaller stills cleanly up to (width - 20, eff_img_h) keeping aspect ratio
         max_w = width if not has_bottom_strip else width - 20
