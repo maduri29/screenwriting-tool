@@ -1977,8 +1977,9 @@
         setStatus(`${label} for ${cname || cid}…`);
         try {
           const out = await fn();
-          if (out && out.characters) DATA.characters = out.characters;
-          else DATA = await fetchJson(withPid('/api/prepro'));
+          DATA.characters = out.characters;
+          if (out.wardrobe) DATA.wardrobe = out.wardrobe;
+          if (out.sequences) DATA.sequences = out.sequences;
           assetBust = Date.now();
           setStatus(`${label} done`);
           renderCast();
@@ -2163,7 +2164,10 @@
               withPid('/api/prepro/character') + `&character_id=${encodeURIComponent(cid)}`,
               { method: 'DELETE' }
             );
-            DATA.characters = out.characters || [];
+            DATA.characters = out.characters;
+            DATA.wardrobe = out.wardrobe;
+            DATA.sequences = out.sequences;
+            DATA.shots = out.shots;
             if (castSearchOpenId === cid) castSearchOpenId = '';
             delete castSearchByChar[cid];
             setStatus(`Removed ${cname || cid}`);
@@ -2676,8 +2680,7 @@
           const character = chars.find((c) => c.id === cid) || { id: cid, name: cid };
           const assignment = (seq.wardrobe_assignments || {})[cid] || {};
           const selectedItem = itemById[assignment.wardrobe_id];
-          const profUrls = ((character.profile || {}).status === 'approved' && (character.profile || {}).view_urls) || {};
-          const portrait = profUrls.front || profUrls.three_quarter || profUrls.profile || (character.likeness_urls || [])[0] || '';
+          const portrait = character.tryon_portrait_url;
           const options = items.map((item) => `<option value="${esc(item.id)}" ${item.id === assignment.wardrobe_id ? 'selected' : ''}>${esc(item.name || item.id)}</option>`).join('');
           return `
             <div class="wardrobe-character" data-cid="${esc(cid)}">
@@ -2735,7 +2738,7 @@
           try {
             const existingItem = (DATA.wardrobe?.items || []).find((item) => item.id === wid);
             const out = await postJson(withPid('/api/prepro/wardrobe/item/generate'), { wardrobe_id: wid, provider: DATA.selected_image_model || 'openai', force: !!existingItem?.image_path });
-            DATA.wardrobe = out.wardrobe || DATA.wardrobe; wardrobeAudit = out.audit || wardrobeAudit; assetBust = Date.now();
+            DATA.wardrobe = out.wardrobe || DATA.wardrobe; DATA.sequences = out.sequences || DATA.sequences; wardrobeAudit = out.audit || wardrobeAudit; assetBust = Date.now();
             wardrobeEvent(`Selected costume image ready · ${wid}`);
             setStatus('Wardrobe image ready');
           } catch (err) {
@@ -2749,7 +2752,7 @@
           try {
             const res = await fetch(withPid('/api/prepro/wardrobe/item/upload') + `&wardrobe_id=${encodeURIComponent(wid)}`, { method: 'POST', body: form });
             const out = await res.json(); if (!res.ok) throw new Error(out.detail || 'Upload failed');
-            DATA.wardrobe = out.wardrobe || DATA.wardrobe; assetBust = Date.now(); renderWardrobe();
+            DATA.wardrobe = out.wardrobe || DATA.wardrobe; DATA.sequences = out.sequences || DATA.sequences; assetBust = Date.now(); renderWardrobe();
           } catch (err) { setStatus(String(err.message || err)); }
         });
       });

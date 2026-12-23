@@ -305,6 +305,83 @@ class CharacterProfileUnitTests(unittest.TestCase):
                 self.assertNotIn("profile", b_del["bible"]["characters"][0])
                 self.assertFalse((root / "profiles/char_maya").exists())
 
+    def test_fitting_follows_approved_portrait_across_review_and_reload(self) -> None:
+        from storyboard.routes import _enrich_characters
+        from storyboard.wardrobe import reconcile_generated_assets
+
+        pid = "profile-fitting-01"
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch("storyboard.prepro_store.assets_dir", return_value=Path(tmp)),
+            patch("storyboard.character_profiles.assets_dir", return_value=Path(tmp)),
+            patch.dict(os.environ, {"SCRIPTBOX_OFFLINE": "1"}),
+            patch("storyboard.image_providers.generate_with_fallback", return_value=(_png_bytes(), "openai", [])) as provider,
+        ):
+            bundle = ensure_wardrobe_catalog(_sample_bundle(with_likeness=False))
+            bundle["wardrobe"]["items"][0]["image_path"] = "shirt.png"
+            (Path(tmp) / "shirt.png").write_bytes(_png_bytes())
+            bundle, _ = generate_character_profile(pid, bundle, "char_maya", views=["front"])
+            bundle, approved = approve_character_profile(pid, bundle, "char_maya")
+            bundle, fitting = generate_tryon_image(pid, bundle, "seq_1", "char_maya")
+            pending, _ = generate_character_profile(pid, bundle, "char_maya", views=["front"])
+            preview = _enrich_characters(pid, pending["bible"]["characters"])[0]
+            self.assertTrue(preview["tryon_portrait_url"].endswith(approved["profile"]["views"]["front"]["path"]))
+            provider.reset_mock()
+            pending, cached = generate_tryon_image(pid, pending, "seq_1", "char_maya")
+            provider.assert_not_called()
+            self.assertEqual(cached["status"], "cached")
+            replacement, _ = approve_character_profile(pid, pending, "char_maya")
+            replacement = reconcile_generated_assets(pid, replacement)
+            self.assertFalse(replacement["wardrobe"]["tryons"])
+            self.assertFalse(replacement["sequences"]["sequences"][0]["wardrobe_plate_paths_by_character"])
+            replacement, updated = generate_tryon_image(pid, replacement, "seq_1", "char_maya")
+            provider.assert_called_once()
+            self.assertNotEqual(updated["path"], fitting["path"])
+            cleared = delete_character_profile(pid, replacement, "char_maya")
+            self.assertFalse(reconcile_generated_assets(pid, cleared)["wardrobe"]["tryons"])
+            with self.assertRaisesRegex(ValueError, "likeness"):
+                generate_tryon_image(pid, cleared, "seq_1", "char_maya")
+
+    def test_corrupt_wardrobe_replacement_preserves_previous_image_and_fitting(self) -> None:
+        from storyboard.prepro_store import assets_dir, read_bundle
+
+        pid = "fitting-upload-01"
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch("writing.draft_store.DRAFT_DIR", Path(tmp)),
+            patch("storyboard.prepro_store.DRAFT_DIR", Path(tmp)),
+            patch.dict(os.environ, {"SCRIPTBOX_OFFLINE": "1"}),
+        ):
+            bundle = ensure_wardrobe_catalog(_sample_bundle(with_likeness=True))
+            wid = bundle["wardrobe"]["items"][0]["id"]
+            face = assets_dir(pid) / "likeness/char_maya/source.png"
+            face.parent.mkdir(parents=True)
+            face.write_bytes(_png_bytes())
+            write_bundle(pid, bundle)
+            client = TestClient(app)
+            url = f"/api/prepro/wardrobe/item/upload?project_id={pid}&wardrobe_id={wid}"
+            raw = _png_bytes()
+            uploaded = client.post(url, files={"file": ("coat.jpg", raw, "image/jpeg")})
+            self.assertEqual(uploaded.status_code, 200, uploaded.text)
+            garment = assets_dir(pid) / uploaded.json()["wardrobe"]["items"][0]["image_path"]
+            self.assertEqual(garment.suffix, ".png")
+            fitting = client.post(
+                f"/api/prepro/wardrobe/try-on?project_id={pid}",
+                json={"sequence_id": "seq_1", "character_id": "char_maya"},
+            )
+            self.assertEqual(fitting.status_code, 200, fitting.text)
+            old = read_bundle(pid)["wardrobe"]
+            self.assertTrue(old["tryons"])
+            failed = client.post(url, files={"file": ("coat.png", raw[:50], "image/png")})
+            self.assertEqual(failed.status_code, 400)
+            self.assertEqual(garment.read_bytes(), raw)
+            self.assertEqual(read_bundle(pid)["wardrobe"], old)
+            replaced = client.post(url, files={"file": ("coat.png", _png_bytes((40, 50, 60)), "image/png")})
+            self.assertEqual(replaced.status_code, 200, replaced.text)
+            self.assertFalse(replaced.json()["sequences"][0]["wardrobe_plate_paths_by_character"])
+            refreshed = client.get(f"/api/prepro/wardrobe?project_id={pid}")
+            self.assertFalse(refreshed.json()["wardrobe"]["tryons"])
+
     def test_profile_audit_and_interleaved_project_edit(self) -> None:
         from concurrent.futures import ThreadPoolExecutor
         from storyboard.cost_audit import record_call

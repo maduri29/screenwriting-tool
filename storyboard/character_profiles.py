@@ -726,6 +726,9 @@ def approve_character_profile(
     character = next((row for row in characters if row.get("id") == character_id), None)
     if not character:
         raise KeyError("Character not found")
+    from storyboard.wardrobe import invalidate_tryons_for_character
+
+    previous_portrait = approved_profile_primary_path(project_id, character)
     profile = dict(character.get("profile") or {})
     views = dict(profile.get("views") or {})
     usable = [
@@ -751,6 +754,8 @@ def approve_character_profile(
         character if row.get("id") == character_id else row for row in characters
     ]
     out["bible"] = bible
+    if previous_portrait != approved_profile_primary_path(project_id, character):
+        out = invalidate_tryons_for_character(out, character_id)
     return out, {"character_id": character_id, "status": "approved", "usable_views": usable, "profile": profile}
 
 
@@ -766,7 +771,12 @@ def delete_character_profile(
     character = next((row for row in characters if row.get("id") == character_id), None)
     if not character:
         raise KeyError("Character not found")
+    from storyboard.wardrobe import invalidate_tryons_for_character
+
+    previous_portrait = approved_profile_primary_path(project_id, character)
     character.pop("profile", None)
+    if previous_portrait != approved_profile_primary_path(project_id, character):
+        out = invalidate_tryons_for_character(out, character_id)
     bible["characters"] = [
         character if row.get("id") == character_id else row for row in characters
     ]

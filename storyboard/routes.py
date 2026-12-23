@@ -21,6 +21,7 @@ from writing.draft_store import (
 )
 from writing.screenplay_import import import_pdf_bytes
 from storyboard.prepro_store import project_write_lock
+from storyboard.wardrobe import invalidate_tryons_for_character, tryon_portrait
 from storyboard.execution_dump import (
     begin_stage,
     bundle_changes,
@@ -296,6 +297,8 @@ def _enrich_characters(project_id: str, characters: list[dict[str, Any]]) -> lis
             urls.append(f"/api/prepro/asset?project_id={project_id}&path={rel_n}")
         row["likeness_paths"] = valid_paths
         row["likeness_urls"] = urls
+        portrait = tryon_portrait(project_id, row)
+        row["tryon_portrait_url"] = f"/api/prepro/asset?project_id={project_id}&path={portrait}" if portrait else None
         raw_profile = row.get("profile")
         if isinstance(raw_profile, dict):
             profile = dict(raw_profile)
@@ -509,6 +512,7 @@ def api_prepro_character_delete(
         forget_character(pid, removed)
     except (VoiceError, ElevenLabsError) as exc:
         raise HTTPException(status_code=409, detail=f"Character kept: {exc}") from exc
+    bundle = invalidate_tryons_for_character(bundle, character_id)
     bible["characters"] = [c for c in chars if c.get("id") != character_id]
     bundle["bible"] = bible
 
@@ -517,6 +521,8 @@ def api_prepro_character_delete(
         ids = [i for i in (seq.get("character_ids") or []) if i != character_id]
         seq["character_ids"] = ids
         seq["cast_count"] = len(ids)
+        (seq.get("wardrobe_assignments") or {}).pop(character_id, None)
+        (seq.get("costume_by_character") or {}).pop(character_id, None)
     bundle["sequences"] = {"sequences": seqs}
 
     shots = list((bundle.get("shot_plan") or {}).get("shots") or [])
@@ -527,7 +533,14 @@ def api_prepro_character_delete(
 
     write_bundle(pid, bundle)
     payload = _ui_payload(pid, read_bundle(pid))
-    return {"ok": True, "deleted": character_id, "characters": payload["characters"]}
+    return {
+        "ok": True,
+        "deleted": character_id,
+        "characters": payload["characters"],
+        "wardrobe": payload["wardrobe"],
+        "sequences": payload["sequences"],
+        "shots": payload["shots"],
+    }
 
 
 @_serialize_project_mutation
@@ -565,8 +578,11 @@ def _save_likeness_image(project_id: str, character_id: str, raw: bytes) -> dict
     for c in chars:
         if c.get("id") == character_id:
             paths = list(c.get("likeness_paths") or [])
+            previous_portrait = tryon_portrait(pid, c)
             paths.append(rel)
             c["likeness_paths"] = paths
+            if previous_portrait != tryon_portrait(pid, c):
+                bundle = invalidate_tryons_for_character(bundle, character_id)
             found = True
             break
     if not found:
@@ -664,19 +680,25 @@ def api_prepro_character_likeness_delete(
         raise HTTPException(status_code=400, detail="Invalid likeness path.")
     full = (assets_dir(pid) / rel).resolve()
     root = assets_dir(pid).resolve()
-    if full.is_relative_to(root) and full.is_file():
-        full.unlink()
-
     bundle = read_bundle(pid)
     bible = dict(bundle.get("bible") or {})
     chars = list(bible.get("characters") or [])
     for c in chars:
         if c.get("id") == character_id:
-            c["likeness_paths"] = [p for p in (c.get("likeness_paths") or []) if p != rel]
+            if rel not in (c.get("likeness_paths") or []):
+                raise HTTPException(status_code=404, detail="Likeness not found.")
+            previous_portrait = tryon_portrait(pid, c)
+            c["likeness_paths"] = [p for p in c["likeness_paths"] if p != rel]
+            if previous_portrait != tryon_portrait(pid, c):
+                bundle = invalidate_tryons_for_character(bundle, character_id)
             break
+    else:
+        raise HTTPException(status_code=404, detail="Character not found.")
     bible["characters"] = chars
     bundle["bible"] = bible
     write_bundle(pid, bundle)
+    if full.is_relative_to(root) and full.is_file():
+        full.unlink()
     payload = _ui_payload(pid, read_bundle(pid))
     return {
         "ok": True,
@@ -799,6 +821,8 @@ def api_prepro_character_profile_approve(
         "profile": (character or {}).get("profile"),
         "character": character,
         "characters": payload["characters"],
+        "wardrobe": payload["wardrobe"],
+        "sequences": payload["sequences"],
     }
 
 
@@ -828,6 +852,8 @@ def api_prepro_character_profile_delete(
         "ok": True,
         "character": character,
         "characters": payload["characters"],
+        "wardrobe": payload["wardrobe"],
+        "sequences": payload["sequences"],
     }
 
 
@@ -1153,7 +1179,7 @@ def api_prepro_wardrobe_item_generate(
         write_bundle(pid, failed)
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     payload = _ui_payload(pid, read_bundle(pid))
-    return {"ok": True, "result": result, "wardrobe": payload["wardrobe"], "audit": build_report(pid, run_id)}
+    return {"ok": True, "result": result, "wardrobe": payload["wardrobe"], "sequences": payload["sequences"], "audit": build_report(pid, run_id)}
 
 
 @router.post("/api/prepro/wardrobe/try-on")
@@ -1206,31 +1232,44 @@ def api_prepro_wardrobe_item_upload(
     project_id: str = Query(..., min_length=8, max_length=64),
     wardrobe_id: str = Query(..., min_length=1, max_length=128),
 ) -> dict[str, Any]:
+    import io
+
+    from PIL import Image
+    from storyboard.generation_policy import atomic_bytes
+
     pid = _require_project_id(project_id)
     from storyboard.prepro_store import SAFE_NAME, assets_dir, read_bundle, write_bundle
     from storyboard.wardrobe import ensure_wardrobe_catalog, invalidate_tryons_for_item
 
     if not SAFE_NAME.match(wardrobe_id):
         raise HTTPException(status_code=400, detail="Invalid wardrobe id.")
-    raw = file.file.read()
-    if not raw or len(raw) > 15 * 1024 * 1024:
+    limit = 15 * 1024 * 1024
+    raw = file.file.read(limit + 1)
+    if not raw or len(raw) > limit:
         raise HTTPException(status_code=400, detail="Wardrobe image must be between 1 byte and 15 MB.")
-    suffix = Path(file.filename or "wardrobe.png").suffix.lower()
-    if suffix not in {".png", ".jpg", ".jpeg", ".webp"}:
-        suffix = ".png"
+    try:
+        with Image.open(io.BytesIO(raw)) as image:
+            image.load()
+            suffix = {"PNG": ".png", "JPEG": ".jpg", "WEBP": ".webp"}.get(image.format)
+            if suffix is None:
+                normalized = io.BytesIO()
+                image.convert("RGB").save(normalized, format="PNG")
+                raw = normalized.getvalue()
+                suffix = ".png"
+    except (OSError, ValueError, Image.DecompressionBombError) as exc:
+        raise HTTPException(status_code=400, detail="Invalid wardrobe image.") from exc
     bundle = ensure_wardrobe_catalog(read_bundle(pid))
     item = next((row for row in (bundle.get("wardrobe") or {}).get("items") or [] if row.get("id") == wardrobe_id), None)
     if not item:
         raise HTTPException(status_code=404, detail="Wardrobe item not found.")
     rel = f"wardrobe/items/{wardrobe_id}{suffix}"
     dest = assets_dir(pid) / rel
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    dest.write_bytes(raw)
+    atomic_bytes(dest, raw)
     item.update({"image_path": rel, "image_status": "ready", "image_provider": "upload", "image_generated_at": None})
     bundle = invalidate_tryons_for_item(bundle, wardrobe_id)
     write_bundle(pid, bundle)
     payload = _ui_payload(pid, read_bundle(pid))
-    return {"ok": True, "wardrobe": payload["wardrobe"]}
+    return {"ok": True, "wardrobe": payload["wardrobe"], "sequences": payload["sequences"]}
 
 
 class GenerateBody(BaseModel):

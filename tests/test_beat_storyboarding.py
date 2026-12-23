@@ -184,6 +184,33 @@ class WardrobeCatalogTests(unittest.TestCase):
         self.assertEqual(assignment["tryon_status"], "ready")
         self.assertEqual(assignment["tryon_path"], f"wardrobe/tryons/{key}.png")
 
+    def test_replaced_garment_does_not_recover_an_obsolete_fitting(self) -> None:
+        from storyboard.wardrobe import generate_item_image, generate_tryon_image
+
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch("storyboard.prepro_store.assets_dir", return_value=Path(tmp)),
+            patch("storyboard.image_providers.generate_with_fallback", return_value=(b"image", "openai", [])),
+        ):
+            face = Path(tmp) / "likeness/char_leo/ref.png"
+            face.parent.mkdir(parents=True)
+            face.write_bytes(b"actor")
+            bundle = ensure_wardrobe_catalog(self._bundle())
+            wid = bundle["wardrobe"]["items"][0]["id"]
+            bundle, _ = generate_item_image("project", bundle, wid)
+            bundle, original = generate_tryon_image("project", bundle, "seq_1", "char_leo")
+            bundle, _ = generate_item_image("project", bundle, wid, force=True)
+            self.assertTrue((Path(tmp) / original["path"]).is_file())
+            recovered = reconcile_generated_assets("project", bundle)
+            self.assertFalse(recovered["wardrobe"]["tryons"])
+            for scene in recovered["sequences"]["sequences"]:
+                self.assertNotIn("tryon_path", scene["wardrobe_assignments"]["char_leo"])
+            recovered, updated = generate_tryon_image("project", recovered, "seq_1", "char_leo")
+            self.assertNotEqual(original["path"], updated["path"])
+            recovered["wardrobe"]["tryons"] = []
+            restored = reconcile_generated_assets("project", recovered)
+            self.assertEqual(restored["wardrobe"]["tryons"][0]["path"], updated["path"])
+
     def test_active_character_tryon_precedes_likeness_reference(self) -> None:
         bundle = ensure_wardrobe_catalog(self._bundle())
         seq = bundle["sequences"]["sequences"][0]
