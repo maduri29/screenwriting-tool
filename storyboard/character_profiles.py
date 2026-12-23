@@ -99,11 +99,22 @@ def source_likeness_digest(project_id: str, character: dict[str, Any]) -> tuple[
     return valid_paths, sha256_bytes("|".join(parts).encode("utf-8"))
 
 
+def _script_source_digest(character: dict[str, Any]) -> str:
+    fields = ("name", "likeness_actor", "actor_name", "visual_desc", "script_desc", "notes")
+    values = [str(character.get(key) or "").strip() for key in fields]
+    return sha256_bytes(json.dumps(values, ensure_ascii=False).encode("utf-8"))
+
+
 def is_profile_stale(project_id: str, character: dict[str, Any]) -> bool:
-    """Reject changed source photos, including the first photo added after script casting."""
+    """Detect changed photos and edits to the script behind a pending cast."""
     profile = character.get("profile")
     if not isinstance(profile, dict):
         return False
+    # Approval can itself backfill visual_desc. Only pending casts must match
+    # their original script inputs, and older profiles have no fingerprint.
+    if (profile.get("status") == "pending_review" and profile.get("script_source_sha256")
+            and profile["script_source_sha256"] != _script_source_digest(character)):
+        return True
     _, current_digest = source_likeness_digest(project_id, character)
     recorded_digest = str(profile.get("source_likeness_sha256") or "")
     return current_digest != recorded_digest or (profile.get("mode") == "photo_anchored" and not recorded_digest)
@@ -735,6 +746,8 @@ def generate_character_profile(
         "generated_at": utc_now(),
         "approved_at": None,
     }
+    if resolved_mode == "script_to_face":
+        profile_record["script_source_sha256"] = _script_source_digest(character)
     previous = _active_profile(project_id, character)
     if previous:
         profile_record["previous_approved"] = previous
@@ -805,7 +818,7 @@ def approve_character_profile(
         raise ValueError("Generate at least one character profile view before approving.")
 
     if is_profile_stale(project_id, character):
-        raise ValueError("Likeness changed. Regenerate the profile before approval.")
+        raise ValueError("Likeness changed or script inputs were edited. Regenerate the profile before approval.")
     profile.pop("previous_approved", None)
     profile["status"] = "approved"
     profile["approved_at"] = utc_now()

@@ -555,6 +555,7 @@ def load_generation_reference_records(
                     kind="identity",
                 )
                 if len(loaded) > before:
+                    loaded[-1]["character_id"] = cid
                     identities_added += 1
                     break
 

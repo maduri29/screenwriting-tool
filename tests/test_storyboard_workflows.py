@@ -14,6 +14,7 @@ from unittest.mock import patch
 from PIL import Image
 
 from storyboard import character_profiles as profiles, cost_audit
+from storyboard import generation_pipeline as pipeline, prepro_compute as compute
 from storyboard import image_providers, motion_jobs, motion_pipeline, prepro_store as store
 from storyboard import prepro_video, routes, wardrobe
 
@@ -50,6 +51,112 @@ class StoryboardWorkflowTests(unittest.TestCase):
         self.addCleanup(env_patch.stop)
         self.root = store.assets_dir(PID)
         self.root.mkdir(parents=True, exist_ok=True)
+
+    def test_unpriced_video_stops_next_beat(self) -> None:
+        def render(*args, **kwargs):
+            cost_audit.record_call(provider="seedance", endpoint="contents.generations.tasks",
+                                   model="seedance", status="completed", usage={})
+
+        with (
+            patch.object(motion_jobs, "enqueue"),
+            patch.object(motion_pipeline, "estimate", return_value={"totals": {"estimated_usd": 1}}),
+            patch.object(motion_pipeline, "render_beat", side_effect=render) as paid,
+        ):
+            job = motion_jobs.create_job(PID, ["a", "b"], max_usd=1)
+            result = motion_jobs.run_job(PID, job["job_id"])
+        self.assertEqual(paid.call_count, 1)
+        self.assertEqual(result["status"], "budget_stopped")
+        self.assertEqual(result["done"], ["a"])
+
+    def test_multilingual_cast_has_distinct_checks(self) -> None:
+        names = ["राम", "सीता", "రాము", "సీత", "A-B", "A B"]
+        chars = [{"id": "char_" + routes._character_slug(name), "name": name,
+                  "likeness_paths": ["image.png"]} for name in names]
+        self.assertEqual(len({c["id"] for c in chars}), len(names))
+        items = compute.build_verify_checklist({"id": "sh1"}, None, chars, [])
+        self.assertEqual(len({i["id"] for i in items if i["id"].startswith("v_like_")}), len(names))
+
+    def test_recompute_preserves_unique_cast_ids_and_separates_legacy_collisions(self) -> None:
+        draft = {"beats": [{"elements": [
+            {"type": "scene", "text": "INT. CAFE - DAY"},
+            {"type": "character", "text": "राम"}, {"type": "dialogue", "text": "Hello"},
+            {"type": "character", "text": "सीता"}, {"type": "dialogue", "text": "Bye"},
+        ]}]}
+        old = [{"name": "राम", "id": "char_x"}]
+        stable = compute.compute_from_draft(draft, existing_cast=old)
+        ids = {c["name"]: c["id"] for c in stable["bible"]["characters"]}
+        self.assertEqual(ids["राम"], "char_x")
+        self.assertNotEqual(ids["सीता"], "char_x")
+        old.append({"name": "सीता", "id": "char_x"})
+        with patch.object(pipeline, "read_bundle", return_value={"bible": {"characters": old}}):
+            with self.assertRaisesRegex(image_providers.ImageProviderError, "Recompute"):
+                pipeline.generate_one_shot(PID, "sh1")
+        repaired = compute.compute_from_draft(draft, existing_cast=old)
+        repaired_ids = {c["id"] for c in repaired["bible"]["characters"]}
+        self.assertNotIn("char_x", repaired_ids)
+        self.assertEqual(len(repaired_ids), 2)
+        self.assertEqual(set(repaired["sequences"]["sequences"][0]["character_ids"]), repaired_ids)
+
+    def test_missing_actor_authority_blocks_pass_and_retry(self) -> None:
+        chars = [{"id": cid, "name": name, "likeness_paths": [cid + ".png"]}
+                 for cid, name in zip("ab", ["ANNA", "BOB"])]
+        for cid in "ab":
+            Image.effect_noise((160, 160), 50).save(self.root / (cid + ".png"))
+        shot = {"id": "sh1", "sequence_id": "s1", "coverage": "master",
+                "action": "ANNA and BOB sit.", "character_ids": ["a", "b"]}
+        bundle = {"bible": {"characters": chars}, "sequences": {"sequences": [{"id": "s1"}]},
+                  "shot_plan": {"shots": [shot]}}
+        checks = pipeline._scope_checklist_to_active_cast(
+            compute.build_verify_checklist(shot, None, chars, []), bundle, ["a", "b"], PID
+        )
+        with patch.dict(os.environ, {"PREPRO_MAX_IMAGE_REFS": "1"}):
+            refs = image_providers.load_generation_reference_records(
+                PID, bundle, shot, {"active_character_ids": ["a", "b"]}
+            )
+        self.assertEqual([r["character_id"] for r in refs], ["a"])
+        results = [{**i, "pass": True} for i in checks if i.get("character_id")]
+        pipeline._check_identity_evidence(results, refs)
+        self.assertEqual({i["character_id"]: i["pass"] for i in results}, {"a": True, "b": None})
+        meta = {"status": "completed", "reference_roles": [r["role"] for r in refs]}
+        self.assertEqual(pipeline._verification_non_retry_reason(results, meta), "likeness_reference_missing")
+
+    def test_rejected_retry_retains_caption_evidence_for_selected_pixels_only(self) -> None:
+        bundle = compute.compute_from_draft({"beats": [{"elements": [
+            {"type": "scene", "text": "INT. CAFE - DAY"},
+            {"type": "character", "text": "ANNA"}, {"type": "dialogue", "text": "Hello"},
+        ]}]})
+        shot = bundle["shot_plan"]["shots"][0]
+        sid = shot["id"]
+        selected = self.root / "shots" / sid / "selected.png"
+        selected.parent.mkdir(parents=True)
+        Image.effect_noise((320, 180), 40).save(selected)
+        bundle["verify"]["by_shot"][sid] = {
+            "accepted": True, "items": [{"category": "dialogue_text", "pass": True}]
+        }
+        store.write_bundle(PID, bundle)
+        candidate = self.root / "candidate.png"
+        Image.effect_noise((320, 180), 50).save(candidate)
+        with patch.object(pipeline, "generate_with_fallback", return_value=(candidate.read_bytes(), "openai", [])):
+            for _ in range(2):
+                report = pipeline.generate_one_shot(PID, sid, max_attempts=1)
+                self.assertFalse(report["accepted"])
+                bundle = store.read_bundle(PID)
+                self.assertEqual(routes._animatic_dialogue(bundle, shot), [])
+                self.assertTrue(routes._has_verified_drawn_dialogue(bundle, shot, selected))
+        selected.write_bytes(b"replacement")
+        self.assertFalse(routes._has_verified_drawn_dialogue(bundle, shot, selected))
+
+    def test_script_changes_block_pending_approval(self) -> None:
+        bundle = {"bible": {"characters": [{"name": "ANNA", "id": "a", "notes": "blue eyes"}]}}
+        with patch.object(profiles, "verify_profile_view", return_value=(True, {"status": "completed"})):
+            bundle, _ = profiles.generate_character_profile(PID, bundle, "a", views=["front"])
+        character = bundle["bible"]["characters"][0]
+        character["notes"] = "brown eyes"
+        with self.assertRaisesRegex(ValueError, "script inputs"):
+            profiles.approve_character_profile(PID, bundle, "a")
+        character["notes"] = "blue eyes"
+        approved, _ = profiles.approve_character_profile(PID, bundle, "a")
+        self.assertTrue(profiles.has_approved_profile(PID, approved["bible"]["characters"][0]))
 
     def test_motion_stops_when_spending_cannot_be_recorded(self) -> None:
         with (

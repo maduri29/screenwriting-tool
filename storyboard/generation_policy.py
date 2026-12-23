@@ -96,6 +96,19 @@ def text_free_criterion(speaker: str = "") -> str:
     return template.format(speaker=speaker.strip() or "the speaker") + "; " + dialogue_delivery_invariant(speaker)
 
 
+def selected_verification_items(entry: dict[str, Any], path: Path | None = None) -> list[dict[str, Any]]:
+    """Read evidence for selected pixels, independently of the last attempted render."""
+    snapshot = entry.get("selected_verification")
+    if snapshot is not None:
+        if path is not None and sha256_file(path) != snapshot.get("sha256"):
+            return []
+        return snapshot.get("items") or []
+    if entry.get("accepted") is False:
+        return []
+    attempts = entry.get("attempts") or []
+    return (attempts[-1].get("items") if attempts else None) or entry.get("items") or entry.get("checklist") or []
+
+
 def still_has_drawn_dialogue(bundle: dict[str, Any], shot: dict[str, Any]) -> bool:
     """True when a dialogue beat's still was generated with the line drawn in as a lower-third.
 
@@ -105,10 +118,7 @@ def still_has_drawn_dialogue(bundle: dict[str, Any], shot: dict[str, Any]) -> bo
     if not (shot.get("dialogue") or "").strip():
         return False
     entry = ((bundle.get("verify") or {}).get("by_shot") or {}).get(str(shot.get("id") or "")) or {}
-    attempts = entry.get("attempts") or []
-    if attempts and entry.get("accepted") is False:
-        return True  # the approved still predates this run, so its text state is unknown
-    items = (attempts[-1].get("items") if attempts else None) or entry.get("items") or entry.get("checklist") or []
+    items = selected_verification_items(entry)
     return not any(str(item.get("category") or "") == TEXT_FREE_CATEGORY for item in items)
 
 

@@ -397,8 +397,9 @@ class CharacterCreateBody(BaseModel):
 
 
 def _character_slug(name: str) -> str:
-    slug = re.sub(r"[^a-zA-Z0-9]+", "_", (name or "").strip().upper()).strip("_").lower()
-    return slug[:48] or "x"
+    from storyboard.prepro_compute import character_slug
+
+    return character_slug(name)
 
 
 @router.put("/api/prepro/character")
@@ -1016,7 +1017,7 @@ def api_prepro_compute(
         raise HTTPException(status_code=404, detail="No draft for this project.")
     old = read_bundle(pid)
     _analyze_story(pid, draft)
-    computed = compute_from_draft(draft)
+    computed = compute_from_draft(draft, existing_cast=(old.get("bible") or {}).get("characters"))
     _dump_compute(pid, draft, computed)
     from storyboard.scene_summary import apply_scene_heading_summaries
 
@@ -2157,7 +2158,7 @@ def api_prepro_bootstrap(
         raise HTTPException(status_code=500, detail="Draft save failed.")
     old = read_bundle(pid)
     _analyze_story(pid, draft)
-    computed = compute_from_draft(draft)
+    computed = compute_from_draft(draft, existing_cast=(old.get("bible") or {}).get("characters"))
     _dump_compute(pid, draft, computed)
     before = snapshot(computed)
     fresh = apply_scene_heading_summaries(computed, prior_bundle=old, use_ml=True)
@@ -2186,13 +2187,11 @@ def api_prepro_bootstrap(
     return payload
 
 
-def _has_verified_drawn_dialogue(bundle: dict[str, Any], shot: dict[str, Any]) -> bool:
-    from storyboard.generation_policy import still_has_drawn_dialogue
+def _has_verified_drawn_dialogue(bundle: dict[str, Any], shot: dict[str, Any], path: Path | None = None) -> bool:
+    from storyboard.generation_policy import selected_verification_items, still_has_drawn_dialogue
 
     entry = (((bundle.get("verify") or {}).get("by_shot") or {}).get(shot["id"]) or {})
-    attempts = entry.get("attempts") or []
-    items = (attempts[-1].get("items") if attempts and entry.get("accepted") is not False else None)
-    items = items or entry.get("items") or entry.get("checklist") or []
+    items = selected_verification_items(entry, path)
     return bool(
         still_has_drawn_dialogue(bundle, shot)
         and any(
@@ -2202,8 +2201,10 @@ def _has_verified_drawn_dialogue(bundle: dict[str, Any], shot: dict[str, Any]) -
     )
 
 
-def _animatic_dialogue(bundle: dict[str, Any], shot: dict[str, Any]) -> list[tuple[str, str]]:
-    if _has_verified_drawn_dialogue(bundle, shot):
+def _animatic_dialogue(bundle: dict[str, Any], shot: dict[str, Any], *, drawn: bool | None = None) -> list[tuple[str, str]]:
+    if drawn is None:
+        drawn = _has_verified_drawn_dialogue(bundle, shot)
+    if drawn:
         return []
 
     turns = []
@@ -2365,10 +2366,10 @@ def api_prepro_assemble(
         if cam_bits:
             header_parts.append(cam_bits)
         header_text = "  ·  ".join(header_parts)
-        drawn_dialogue = body.caption_mode != "silent" and _has_verified_drawn_dialogue(bundle, shot)
+        drawn_dialogue = body.caption_mode != "silent" and _has_verified_drawn_dialogue(bundle, shot, selected)
         action_text = "" if (body.caption_mode == "silent" or drawn_dialogue) else str(shot.get("action") or "").strip()
 
-        turns = [] if (body.caption_mode == "silent" or drawn_dialogue) else _animatic_dialogue(bundle, shot)
+        turns = [] if body.caption_mode == "silent" else _animatic_dialogue(bundle, shot, drawn=drawn_dialogue)
         lines = [action_text] if action_text and not turns else []
 
         base_dur = float(shot.get("duration_s") or 3.5)

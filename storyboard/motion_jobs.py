@@ -177,7 +177,13 @@ def run_job(project_id: str, job_id: str) -> dict[str, Any]:
             final = "budget_stopped"
             break
         max_cap = float(job["max_usd"]) if job.get("max_usd") is not None else env_max_usd()
-        if not math.isfinite(max_cap) or _spent(project_id, run_id) + next_cost > max_cap:
+        totals = build_report(project_id, run_id)["totals"]
+        if totals["unknown_cost_calls"]:
+            final = "budget_stopped"
+            _update(project_id, job_id, status=final, current=None,
+                    error="Previous call costs are unknown. Check provider billing before continuing.")
+            break
+        if not math.isfinite(max_cap) or totals["reported_usd"] + next_cost > max_cap:
             final = "budget_stopped"
             break
         job = _update(project_id, job_id, current=beat_id)

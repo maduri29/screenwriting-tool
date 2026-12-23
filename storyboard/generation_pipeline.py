@@ -35,6 +35,7 @@ from storyboard.generation_policy import (
     policy_block,
     provider_request,
     receipt,
+    selected_verification_items,
     sha256_bytes,
     sha256_file,
     utc_now,
@@ -349,8 +350,12 @@ def _scope_checklist_to_active_cast(
     kept = []
     for item in checklist:
         item_id = str(item.get("id") or "")
-        if item_id in by_like_id and by_like_id[item_id] not in with_photo:
-            continue
+        # Saved pre-ID checklists used the character's ASCII name slug.
+        cid = item.get("character_id") or by_like_id.get(item_id)
+        if item_id.startswith("v_like_") and cid:
+            if cid not in with_photo:
+                continue
+            item = {**item, "character_id": cid}
         if item_id in by_wardrobe_id and by_wardrobe_id[item_id] not in active:
             continue
         if item_id == "v_likeness" and not with_photo:
@@ -837,6 +842,16 @@ def _mapped_characters(bundle: dict[str, Any], project_id: str | None = None) ->
     }
 
 
+def _check_identity_evidence(results: list[dict[str, Any]], references: list[dict[str, Any]]) -> None:
+    """A passing model response cannot establish identity without that actor's photo."""
+    attached = {ref.get("character_id") for ref in references if ref.get("kind") == "identity" and ref.get("bytes")}
+    for item in results:
+        if (item.get("category") == "likeness" and item.get("character_id")
+                and item["character_id"] not in attached):
+            item.update({"pass": None, "missing_identity_reference": True,
+                         "notes": "No portrait for this character fit in the reference set. Review manually."})
+
+
 def _verification_non_retry_reason(
     results: list[dict[str, Any]], verifier_metadata: dict[str, Any]
 ) -> str | None:
@@ -853,9 +868,18 @@ def _verification_non_retry_reason(
     has_identity_reference = any(
         _role_is_identity_authority(role) for role in roles
     )
+    if any(item.get("required") and item.get("missing_identity_reference") for item in results):
+        return "likeness_reference_missing"
     if "likeness" in failed_categories and not has_identity_reference:
         return "likeness_reference_missing"
     return None
+
+
+def _retain_selected_verification(previous: dict[str, Any], current: dict[str, Any], digest: str) -> None:
+    """Keep legacy accepted evidence on the first retry and reject stale snapshots."""
+    source = current if current.get("accepted") else previous
+    if digest and (source.get("selected_verification") or {}).get("sha256", digest) == digest:
+        current["selected_verification"] = {"sha256": digest, "items": selected_verification_items(source)}
 
 
 def generate_one_shot(
@@ -875,6 +899,9 @@ def generate_one_shot(
 ) -> dict[str, Any]:
     """Generate one shot; returns verify report and updates the project bundle."""
     bundle = read_bundle(project_id)
+    cast_ids = [c["id"] for c in (bundle.get("bible") or {}).get("characters") or [] if c.get("id")]
+    if len(set(cast_ids)) != len(cast_ids):
+        raise ImageProviderError("Characters share an ID. Recompute the project and review cast mappings before generation.")
     shots = list((bundle.get("shot_plan") or {}).get("shots") or [])
     shot = next((s for s in shots if s.get("id") == shot_id), None)
     if not shot:
@@ -1324,6 +1351,7 @@ def generate_one_shot(
                 img,
                 reference_records=reference_records,
             )
+        _check_identity_evidence(results, reference_records)
         results.append(_dimension_validation_result(dimension_normalization))
         results.append(_cross_beat_duplicate_result(root, shot_id, img))
         required_ok = all(
@@ -1546,6 +1574,7 @@ def generate_one_shot(
 
     verify = dict(bundle.get("verify") or {})
     by_shot = dict(verify.get("by_shot") or {})
+    previous = by_shot.get(shot_id) or {}
     by_shot[shot_id] = {
         "shot_id": shot_id,
         "attempt": len(attempts),
@@ -1561,6 +1590,12 @@ def generate_one_shot(
         "pending_review": not accepted and last_bytes is not None,
         "selected_path": last_path if accepted else None,
     }
+    selected_digest = (
+        sha256_bytes(last_bytes) if accepted and last_bytes
+        else (starting_selected_fingerprint or {}).get("sha256")
+    )
+    if selected_digest:
+        _retain_selected_verification(previous, by_shot[shot_id], selected_digest)
     verify["by_shot"] = by_shot
     bundle["verify"] = verify
     bundle["shot_plan"] = {"shots": shots}

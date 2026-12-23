@@ -79,6 +79,16 @@ def _slug(text: str) -> str:
     return s[:48] or "X"
 
 
+def character_slug(name: str) -> str:
+    """Keep conventional cast IDs while distinguishing lossy name conversions."""
+    normalized = " ".join(name.upper().split())
+    slug = _slug(normalized).lower()
+    if re.fullmatch(r"[A-Z0-9]+(?: [A-Z0-9]+)*", normalized) and len(normalized) <= 48:
+        return slug
+    suffix = hashlib.sha256(normalized.encode("utf-8")).hexdigest()[:16]
+    return f"{slug[:30]}__{suffix}"
+
+
 def _norm_elements(beat: dict[str, Any]) -> list[dict[str, str]]:
     if isinstance(beat.get("elements"), list):
         out = []
@@ -1547,7 +1557,8 @@ def build_verify_checklist(
         crit += f" (use {ref_count} ref image(s))"
         items.append(
             {
-                "id": f"v_like_{_slug(c.get('name') or '')}",
+                "id": f"v_like_{c.get('id') or character_slug(c.get('name') or '')}",
+                "character_id": c.get("id"),
                 "category": "likeness",
                 "required": True,
                 "criterion": crit,
@@ -1857,7 +1868,9 @@ def _beat_plan_locks(plan: dict[str, Any] | None, beat_id: str) -> list[dict[str
     return locks
 
 
-def compute_from_draft(draft: dict[str, Any]) -> dict[str, Any]:
+def compute_from_draft(
+    draft: dict[str, Any], *, existing_cast: list[dict[str, Any]] | None = None
+) -> dict[str, Any]:
     identity = load_playbook("location_identity.json")
     vocab = load_playbook("cinematic_shot_vocab.json")
     lenses = load_playbook("lenses.json")
@@ -1890,6 +1903,24 @@ def compute_from_draft(draft: dict[str, Any]) -> dict[str, Any]:
     locations_map: dict[str, dict[str, Any]] = {}
     char_stats: dict[str, dict[str, Any]] = {}
 
+    # Keep existing asset directories and wardrobe keys stable on recompute.
+    # Never reuse an ambiguous legacy ID for either of its former owners.
+    prior = {str(c.get("name") or "").upper(): c["id"] for c in existing_cast or [] if c.get("id")}
+    reserved = Counter(prior.values())
+
+    def cast_id(key: str) -> str:
+        existing = prior.get(key)
+        if existing and reserved[existing] == 1:
+            return existing
+        base = f"char_{character_slug(key)}"
+        candidate = base
+        index = 1
+        while candidate in reserved:
+            index += 1
+            candidate = f"{base}_{index}"
+        reserved[candidate] = 1
+        return candidate
+
     def ensure_char(name: str, seq_id: str) -> None:
         if not _is_real_character_name(name):
             return
@@ -1899,7 +1930,7 @@ def compute_from_draft(draft: dict[str, Any]) -> dict[str, Any]:
         if key not in char_stats:
             sheet = sheets.get(key) or {}
             char_stats[key] = {
-                "id": f"char_{_slug(key).lower()}",
+                "id": cast_id(key),
                 "name": key,
                 "aliases": [],
                 "dialogue_count": 0,
