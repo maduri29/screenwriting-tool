@@ -171,6 +171,30 @@ class LedgerTests(unittest.TestCase):
         self.assertEqual(error.exception.status_code, 400)
         stitch.assert_not_called()
 
+    def test_partial_export_counts_rendered_shots_and_picks_latest_attempt(self) -> None:
+        from storyboard.routes import api_prepro_assemble
+
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch("storyboard.routes._require_project_id", return_value="partial-test"),
+            patch("storyboard.routes.begin_stage", return_value=None),
+            patch("storyboard.prepro_store.assets_dir", return_value=Path(tmp)),
+            patch("storyboard.prepro_store.read_bundle", return_value=_bundle()),
+            patch("storyboard.prepro_video.compose_title_card") as cards,
+            patch("storyboard.prepro_video.compose_frame") as frame,
+            patch("storyboard.prepro_video.stitch_frames"),
+        ):
+            folder = Path(tmp) / "shots" / "s1_01" / "candidates"
+            folder.mkdir(parents=True)
+            for number in (9, 10):
+                path = folder / f"attempt_{number}.png"
+                Image.new("RGB", (160, 90)).save(path)
+                os.utime(path, (100, 100))
+            api_prepro_assemble(project_id="partial-test")
+            self.assertEqual(frame.call_args.args[0], folder / "attempt_10.png")
+            self.assertTrue(cards.call_args_list[0].args[1].startswith("1 Shot  "))
+            self.assertTrue(cards.call_args_list[-1].args[2].startswith("1 Shot  "))
+
     def test_explicit_story_time_and_grade_preserved(self) -> None:
         shots = _shots()
         shots[1]["story_time"] = "custom_noon"

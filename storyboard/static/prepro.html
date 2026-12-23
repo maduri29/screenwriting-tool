@@ -1964,7 +1964,7 @@
           <div class="profile-views">${strip}</div>
           <div class="row">
             <button type="button" class="primary btn-profile-generate">${hasViews ? 'Regenerate all' : 'Generate profile'}</button>
-            ${status === 'pending_review' && hasViews ? '<button type="button" class="btn-profile-approve">Approve profile</button>' : ''}
+            ${status === 'pending_review' && hasViews && !p.stale ? `<button type="button" class="btn-profile-approve" data-revision="${esc(p.revision || '')}">Approve profile</button>` : ''}
             ${hasViews || status ? '<button type="button" class="danger btn-profile-delete">Clear</button>' : ''}
           </div>
         </div>`;
@@ -2003,8 +2003,9 @@
         });
       });
       card.querySelector('.btn-profile-approve')?.addEventListener('click', (e) => {
+        const revision = encodeURIComponent(e.currentTarget.dataset.revision);
         runProfile('Approving character profile', e.currentTarget, () =>
-          postJson(withPid('/api/prepro/character/profile/approve') + q, {})
+          postJson(withPid('/api/prepro/character/profile/approve') + q + '&revision=' + revision, {})
         );
       });
       card.querySelector('.btn-profile-delete')?.addEventListener('click', (e) => {

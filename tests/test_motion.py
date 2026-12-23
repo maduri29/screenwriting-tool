@@ -265,6 +265,29 @@ class MotionEstimateTests(MotionProjectCase):
 
 
 class MotionJobTests(MotionProjectCase):
+    def test_concurrent_requests_reserve_only_one_job(self) -> None:
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+
+        start = Barrier(6)
+
+        def submit(_):
+            start.wait(timeout=5)
+            try:
+                return motion_jobs.create_job(PID, ["beat_001"])
+            except RuntimeError as exc:
+                self.assertIn("already running", str(exc))
+                return None
+
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            results = list(pool.map(submit, range(6)))
+        self.assertEqual(sum(job is not None for job in results), 1)
+        self.assertEqual(len(motion_jobs.list_jobs(PID)), 1)
+
+    def test_malformed_environment_budget_does_not_enable_spending(self) -> None:
+        with patch.dict(os.environ, {"PREPRO_MOTION_MAX_USD_PER_RUN": "invalid"}):
+            self.assertEqual(motion_jobs.env_max_usd(), 0.0)
+
     def test_invalid_estimates_stop_before_render(self) -> None:
         for cost in (RuntimeError("unavailable"), -1.0, float("nan"), float("inf")):
             with self.subTest(cost=cost), patch.object(motion_pipeline, "estimate") as estimate, \

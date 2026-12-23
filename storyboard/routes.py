@@ -700,7 +700,7 @@ def api_prepro_character_profile_generate(
     character_id: str = Query(..., min_length=1, max_length=128),
 ) -> dict[str, Any]:
     pid = _require_project_id(project_id)
-    from storyboard.character_profiles import generate_character_profile
+    from storyboard.character_profiles import generate_character_profile, is_profile_stale
     from storyboard.cost_audit import audit_scope, build_report, finish_run, start_run
     from storyboard.image_providers import ImageProviderError
     from storyboard.prepro_store import SAFE_NAME, read_bundle, write_bundle
@@ -727,6 +727,13 @@ def api_prepro_character_profile_generate(
             character = next((row for row in latest["bible"]["characters"] if row["id"] == character_id), None)
             if character is None:
                 raise KeyError("Character removed during generation")
+            original = next(row for row in snapshot["bible"]["characters"] if row["id"] == character_id)
+            identity_changed = any(
+                original.get(key) != character.get(key)
+                for key in ("name", "likeness_actor", "actor_name", "profile")
+            )
+            if identity_changed or is_profile_stale(pid, {**character, "profile": result["profile"]}):
+                raise HTTPException(status_code=409, detail="Character identity changed during generation. Refresh and regenerate.")
             character["profile"] = result["profile"]
             write_bundle(pid, latest)
         finish_run(pid, run_id, "completed")
@@ -739,6 +746,9 @@ def api_prepro_character_profile_generate(
     except ImageProviderError as exc:
         finish_run(pid, run_id, "error")
         raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except Exception:
+        finish_run(pid, run_id, "error")
+        raise
     payload = _ui_payload(pid, read_bundle(pid))
     character = next((c for c in payload["characters"] if c["id"] == character_id), None)
     return {
@@ -757,6 +767,7 @@ def api_prepro_character_profile_generate(
 def api_prepro_character_profile_approve(
     project_id: str = Query(..., min_length=8, max_length=64),
     character_id: str = Query(..., min_length=1, max_length=128),
+    revision: str = "",
 ) -> dict[str, Any]:
     pid = _require_project_id(project_id)
     from storyboard.character_profiles import approve_character_profile
@@ -766,7 +777,14 @@ def api_prepro_character_profile_approve(
     if not SAFE_NAME.match(character_id):
         raise HTTPException(status_code=400, detail="Invalid character id.")
     try:
-        bundle, result = approve_character_profile(pid, read_bundle(pid), character_id)
+        bundle = read_bundle(pid)
+        character = next((row for row in bundle["bible"]["characters"] if row["id"] == character_id), None)
+        if character is None:
+            raise KeyError("Character not found")
+        profile = character.get("profile") or {}
+        if revision != profile.get("revision", ""):
+            raise HTTPException(status_code=409, detail="Profile changed. Refresh and review the new portraits before approving.")
+        bundle, result = approve_character_profile(pid, bundle, character_id)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
@@ -2153,15 +2171,42 @@ def api_prepro_assemble(
 
     frame_paths: list[Path] = []
     durations: list[float] = []
-    rendered_still = False
-    skipped_stubs: list[str] = []
     frame_plan: list[dict[str, Any]] = []
+    skipped_stubs: list[str] = []
+    stills: list[tuple[dict[str, Any], Path]] = []
+    for shot in shots:
+        folder = assets_dir(pid) / "shots" / shot["id"]
+        selected = folder / "selected.png"
+        if selected.is_file():
+            candidates = [selected]
+        else:
+            candidates = sorted(
+                (path for path in (folder / "candidates").glob("attempt_*.png") if path.is_file()),
+                key=lambda path: (path.stat().st_mtime_ns, len(path.name), path.name),
+                reverse=True,
+            )
+            if not candidates:
+                continue
+        selected = next((path for path in candidates if not is_stub_image_path(path)), None)
+        if selected is None:
+            skipped_stubs.append(shot["id"])
+            continue
+        stills.append((shot, selected))
 
+    if not stills:
+        raise HTTPException(
+            status_code=400,
+            detail="No selected/candidate images. Generate stills first."
+            + (f" Skipped stubs: {', '.join(skipped_stubs)}." if skipped_stubs else ""),
+        )
+
+    total_shots = len(stills)
+    shot_count = "1 Shot" if total_shots == 1 else f"{total_shots} Shots"
     if not sequence_id and shots:
         title_sub = (
-            f"{len(shots)} Shots  ·  Silent Storyboard Animatic"
+            f"{shot_count}  ·  Silent Storyboard Animatic"
             if body.caption_mode == "silent"
-            else f"{len(shots)} Shots  ·  English Storyboard Animatic"
+            else f"{shot_count}  ·  English Storyboard Animatic"
         )
         title_card = frames_dir / "card_00_title.jpg"
         compose_title_card(
@@ -2176,27 +2221,14 @@ def api_prepro_assemble(
         frame_plan.append({"shot_id": "_title_card", "frame": str(title_card), "duration_s": 3.5})
 
     prev_seq_id: str | None = None
-    total_shots = len(shots)
-    for shot_idx, shot in enumerate(shots, start=1):
-        selected = assets_dir(pid) / "shots" / shot["id"] / "selected.png"
-        if not selected.is_file():
-            cand = assets_dir(pid) / "shots" / shot["id"] / "candidates"
-            files = sorted(cand.glob("attempt_*.png")) if cand.is_dir() else []
-            if not files:
-                continue
-            selected = files[-1]
-        if is_stub_image_path(selected):
-            skipped_stubs.append(shot["id"])
-            continue
-
-        rendered_still = True
+    for shot_idx, (shot, selected) in enumerate(stills, start=1):
         cur_seq_id = str(shot.get("sequence_id") or "")
         scene_num = int(seq_order.get(cur_seq_id) or (seq_by_id.get(cur_seq_id) or {}).get("scene_index") or 1)
         if not sequence_id and cur_seq_id and cur_seq_id != prev_seq_id:
             seq_meta = seq_by_id.get(cur_seq_id) or {}
             slug_title = str(seq_meta.get("scene_heading") or f"Scene {scene_num}")
             slug_sub = str(seq_meta.get("source_scene_heading") or "")
-            seq_times = [str(row.get("story_time") or "").strip() for row in shots if str(row.get("sequence_id") or "") == cur_seq_id and str(row.get("story_time") or "").strip()]
+            seq_times = [str(row.get("story_time") or "").strip() for row, _ in stills if str(row.get("sequence_id") or "") == cur_seq_id and str(row.get("story_time") or "").strip()]
             slug_detail = ""
             if seq_times:
                 span = seq_times[0] if seq_times[0] == seq_times[-1] else f"{seq_times[0]}  –  {seq_times[-1]}"
@@ -2321,13 +2353,6 @@ def api_prepro_assemble(
                 }
             )
 
-    if not rendered_still:
-        raise HTTPException(
-            status_code=400,
-            detail="No selected/candidate images. Generate stills first."
-            + (f" Skipped stubs: {', '.join(skipped_stubs)}." if skipped_stubs else ""),
-        )
-
     if not sequence_id and shots:
         total_secs = int(round(sum(durations) + 3.5))
         mm, ss = divmod(total_secs, 60)
@@ -2335,7 +2360,7 @@ def api_prepro_assemble(
         compose_title_card(
             project_title,
             "End of Storyboard",
-            f"{total_shots} Shots  ·  {mm:02d}:{ss:02d}",
+            f"{shot_count}  ·  {mm:02d}:{ss:02d}",
             end_card,
             eyebrow="CUT TO BLACK",
         )

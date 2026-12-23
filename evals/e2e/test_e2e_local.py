@@ -328,7 +328,7 @@ class ScriptBoxLocalE2ETest(unittest.TestCase):
         self.assertTrue(prof.get("ok"))
 
         status, approved = self._post_json(
-            f"/api/prepro/character/profile/approve?project_id={PROJECT_ID}&character_id={urllib.parse.quote(maya_id)}",
+            f"/api/prepro/character/profile/approve?revision={prof['profile']['revision']}&project_id={PROJECT_ID}&character_id={urllib.parse.quote(maya_id)}",
         )
         self.assertEqual(status, 200, f"profile approve failed: {approved}\n{self._server_log_tail()}")
         self.assertEqual((approved.get("profile") or {}).get("status"), "approved")

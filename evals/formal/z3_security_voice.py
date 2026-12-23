@@ -371,25 +371,22 @@ def _check_s5_profile_approval_and_staleness(*, mutate_drop_approved_gate: bool 
     has_recorded_digest = Bool("has_recorded_digest")
     digest_changed = Bool("digest_changed")
 
+    # Model the effective record after resolving any previous approval.
+    stale_flag = Bool("stale_flag")
+    missing_source = And(is_photo_anchored, Not(has_recorded_digest))
+    s.add(stale_flag == And(profile_is_dict, Or(digest_changed, missing_source)))
+
     primary_returned = Bool("primary_returned")
     view_returned = Bool("view_returned")
-    if mutate_drop_approved_gate:
-        # Broken variant: returns view path regardless of approval status
-        s.add(primary_returned == And(profile_is_dict, has_usable_view))
-        s.add(view_returned == And(profile_is_dict, has_usable_view))
-    else:
-        s.add(primary_returned == And(profile_is_dict, status == PROF_APPROVED, has_usable_view))
-        s.add(view_returned == And(profile_is_dict, status == PROF_APPROVED, has_usable_view))
+    usable = And(profile_is_dict, has_usable_view, Not(stale_flag))
+    selected = usable if mutate_drop_approved_gate else And(usable, status == PROF_APPROVED)
+    s.add(primary_returned == selected, view_returned == selected)
 
-    stale_flag = Bool("stale_flag")
-    s.add(stale_flag == And(profile_is_dict, is_photo_anchored, has_recorded_digest, digest_changed))
-
-    viol_unapproved_primary = And(primary_returned, Or(Not(profile_is_dict), status != PROF_APPROVED))
-    viol_unapproved_view = And(view_returned, Or(Not(profile_is_dict), status != PROF_APPROVED))
-    viol_missed_stale = And(profile_is_dict, is_photo_anchored, has_recorded_digest, digest_changed, Not(stale_flag))
-    viol_false_stale = And(stale_flag, Or(Not(is_photo_anchored), Not(has_recorded_digest), Not(digest_changed)))
-
-    s.add(Or(viol_unapproved_primary, viol_unapproved_view, viol_missed_stale, viol_false_stale))
+    invalid = Or(Not(profile_is_dict), status != PROF_APPROVED, digest_changed, missing_source)
+    viol_selection = And(Or(primary_returned, view_returned), invalid)
+    viol_missed_stale = And(profile_is_dict, Or(digest_changed, missing_source), Not(stale_flag))
+    viol_false_stale = And(stale_flag, Not(missing_source), Not(digest_changed))
+    s.add(Or(viol_selection, viol_missed_stale, viol_false_stale))
     res = s.check()
     if res == sat:
         return {

@@ -433,7 +433,6 @@ def _ref_strategy() -> st.SearchStrategy[dict[str, Any]]:
 
 
 class StoryboardHypothesisEvalTests(unittest.TestCase):
-    @settings(max_examples=12, stateful_step_count=8, deadline=None, suppress_health_check=[HealthCheck.too_slow])
     def test_generation_pipeline_state_machine(self) -> None:
         GenerationPipelineStateMachine.TestCase.settings = settings(
             max_examples=12,

@@ -18,7 +18,7 @@ from typing import Any
 
 from storyboard.cost_audit import audit_scope, build_report, finish_run, start_run
 from storyboard.generation_policy import atomic_json, utc_now
-from storyboard.prepro_store import assets_dir
+from storyboard.prepro_store import assets_dir, project_write_lock
 
 log = logging.getLogger(__name__)
 ACTIVE = ("queued", "running")
@@ -48,7 +48,7 @@ def env_max_usd() -> float:
         limit = float(os.environ.get("PREPRO_MOTION_MAX_USD_PER_RUN") or DEFAULT_MAX_USD)
         return limit if math.isfinite(limit) and limit >= 0 else 0.0
     except ValueError:
-        return DEFAULT_MAX_USD
+        return 0.0
 
 
 def read_job(project_id: str, job_id: str) -> dict[str, Any]:
@@ -89,8 +89,6 @@ def active_job(project_id: str) -> dict[str, Any] | None:
 
 def create_job(project_id: str, beat_ids: list[str], *, overrides: dict[str, str] | None = None, notes: dict[str, str] | None = None,
                auto_approve: bool = False, max_usd: float | None = None, estimate_usd: float | None = None) -> dict[str, Any]:
-    if active_job(project_id):
-        raise RuntimeError("A motion job is already running for this project; cancel it or wait.")
     if max_usd is not None and (not math.isfinite(float(max_usd)) or float(max_usd) < 0):
         raise ValueError("Motion budget must be finite and nonnegative")
     cap = min(float(max_usd), env_max_usd()) if max_usd is not None else env_max_usd()
@@ -110,7 +108,11 @@ def create_job(project_id: str, beat_ids: list[str], *, overrides: dict[str, str
         "current": None,
         "created_at": utc_now(),
     }
-    _write(project_id, job)
+    # Reserve the job before another request can observe an idle project.
+    with project_write_lock(project_id):
+        if active_job(project_id):
+            raise RuntimeError("A motion job is already running for this project; cancel it or wait.")
+        _write(project_id, job)
     enqueue(project_id, job["job_id"])
     return job
 

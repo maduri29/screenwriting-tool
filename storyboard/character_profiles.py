@@ -99,13 +99,13 @@ def source_likeness_digest(project_id: str, character: dict[str, Any]) -> tuple[
 
 
 def is_profile_stale(project_id: str, character: dict[str, Any]) -> bool:
-    """True when a photo-anchored profile predates a change in likeness_paths."""
+    """Reject changed source photos, including the first photo added after script casting."""
     profile = character.get("profile")
-    if not isinstance(profile, dict) or profile.get("mode") != "photo_anchored":
+    if not isinstance(profile, dict):
         return False
     _, current_digest = source_likeness_digest(project_id, character)
     recorded_digest = str(profile.get("source_likeness_sha256") or "")
-    return bool(recorded_digest and current_digest != recorded_digest)
+    return current_digest != recorded_digest or (profile.get("mode") == "photo_anchored" and not recorded_digest)
 
 
 def _valid_view_path(project_id: str, rel_path: Any) -> str | None:
@@ -687,6 +687,7 @@ def generate_character_profile(
 
     profile_record = {
         "schema_version": "character-profile-v1",
+        "revision": revision,
         "mode": resolved_mode,
         "status": "pending_review",
         "source_likeness_paths": valid_paths,

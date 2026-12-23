@@ -544,8 +544,10 @@ class PathContainmentAndProfileTests(unittest.TestCase):
             face.write_bytes(_make_valid_png(2))
             self.assertTrue(character_profiles.is_profile_stale(PROJECT_ID, char))
 
-            # script_to_face mode is never stale due to likeness_paths
-            char["profile"]["mode"] = "script_to_face"
+            # The first photo supersedes a previously script-only identity.
+            char["profile"] = {"mode": "script_to_face", "source_likeness_sha256": ""}
+            self.assertTrue(character_profiles.is_profile_stale(PROJECT_ID, char))
+            char["likeness_paths"] = []
             self.assertFalse(character_profiles.is_profile_stale(PROJECT_ID, char))
 
 

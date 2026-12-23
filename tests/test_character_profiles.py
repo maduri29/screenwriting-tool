@@ -253,6 +253,11 @@ class CharacterProfileUnitTests(unittest.TestCase):
                 b2, _ = approve_character_profile("proj_1", b1, "char_maya")
                 char = b2["bible"]["characters"][0]
 
+                (root / "new.png").write_bytes(_png_bytes())
+                recast = {**char, "likeness_paths": ["new.png"]}
+                self.assertTrue(is_profile_stale("proj_1", recast))
+                self.assertIsNone(select_character_profile_view("proj_1", recast, {}))
+
                 views = char["profile"]["views"]
                 # Angle routing
                 self.assertEqual(
@@ -338,6 +343,34 @@ class CharacterProfileUnitTests(unittest.TestCase):
             self.assertEqual(character["notes"], "Updated")
             self.assertIn("front", character["profile"]["views"])
 
+    def test_recast_during_generation_rejects_result_and_closes_audit(self) -> None:
+        from storyboard.cost_audit import latest_report
+        from storyboard.prepro_store import read_bundle
+
+        pid = "profile-recast-01"
+
+        def recast(*args, **kwargs):
+            latest = read_bundle(pid)
+            latest["bible"]["characters"][0]["likeness_actor"] = "New actor"
+            write_bundle(pid, latest)
+            return _png_bytes(), "openai", []
+
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch("writing.draft_store.DRAFT_DIR", Path(tmp)),
+            patch("storyboard.prepro_store.DRAFT_DIR", Path(tmp)),
+            patch.dict(os.environ, {"SCRIPTBOX_OFFLINE": "1"}),
+            patch("storyboard.image_providers.generate_with_fallback", side_effect=recast),
+        ):
+            write_bundle(pid, _sample_bundle(with_likeness=False))
+            response = TestClient(app).post(
+                f"/api/prepro/character/profile/generate?project_id={pid}&character_id=char_maya",
+                json={"views": ["front"]},
+            )
+            self.assertEqual(response.status_code, 409, response.text)
+            self.assertNotIn("profile", read_bundle(pid)["bible"]["characters"][0])
+            self.assertEqual(latest_report(pid)["run"]["status"], "error")
+
     def test_offline_mode_and_api_routes(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             data_dir = Path(tmp)
@@ -372,9 +405,17 @@ class CharacterProfileUnitTests(unittest.TestCase):
                 self.assertEqual(set(payload["profile"]["view_urls"].keys()), {"front", "three_quarter", "profile"})
                 self.assertFalse(payload["profile"]["views"]["front"]["verified"])
 
-                app_res = client.post(
-                    f"/api/prepro/character/profile/approve?project_id={pid}&character_id=char_maya",
+                approve = f"/api/prepro/character/profile/approve?project_id={pid}&character_id=char_maya"
+                replacement = client.post(
+                    f"/api/prepro/character/profile/generate?project_id={pid}&character_id=char_maya",
+                    json={"views": ["front"]},
+                ).json()["profile"]
+                self.assertEqual(client.post(approve).status_code, 409)
+                stale = client.post(
+                    approve + "&revision=" + payload["profile"]["revision"]
                 )
+                self.assertEqual(stale.status_code, 409)
+                app_res = client.post(approve + "&revision=" + replacement["revision"])
                 self.assertEqual(app_res.status_code, 200, app_res.text)
                 self.assertEqual(app_res.json()["profile"]["status"], "approved")
 
