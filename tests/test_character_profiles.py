@@ -286,7 +286,7 @@ class CharacterProfileUnitTests(unittest.TestCase):
                 self.assertIn("char_maya", _mapped_characters(b2))
 
                 scoped = _scope_checklist_to_active_cast(
-                    [{"id": "v_like_maya", "category": "likeness", "required": True}],
+                    [{"id": "v_like_MAYA", "category": "likeness", "required": True}],
                     b2,
                     ["char_maya"],
                 )
@@ -382,18 +382,79 @@ class CharacterProfileUnitTests(unittest.TestCase):
             refreshed = client.get(f"/api/prepro/wardrobe?project_id={pid}")
             self.assertFalse(refreshed.json()["wardrobe"]["tryons"])
 
+    def test_uploads_read_at_most_one_byte_past_limit(self) -> None:
+        from fastapi import HTTPException
+        from unittest.mock import Mock
+        from storyboard import routes
+
+        with patch.object(routes, "_require_project_id", return_value="upload-test"):
+            for handler, limit in (
+                (routes.api_prepro_character_likeness_upload, 12 * 1024 * 1024),
+                (routes.api_prepro_look_upload, 12 * 1024 * 1024),
+                (routes.api_prepro_bootstrap, routes.MAX_IMPORT_PDF_BYTES),
+            ):
+                upload = Mock(filename="draft.pdf", content_type="image/png")
+                upload.file.read.return_value = bytes(limit + 1)
+                with self.assertRaises(HTTPException) as error:
+                    kwargs = {"character_id": "maya"} if handler is routes.api_prepro_character_likeness_upload else {}
+                    handler(project_id="upload-test", file=upload, **kwargs)
+                self.assertEqual(error.exception.status_code, 400)
+                upload.file.read.assert_called_once_with(limit + 1)
+
+    def test_removed_photo_drops_profile_from_prompt_and_verification(self) -> None:
+        from storyboard.character_profiles import identity_reference_count
+        from storyboard.prepro_compute import _has_identity_reference
+
+        char = {"id": "maya", "name": "MAYA", "likeness_paths": [], "profile": {
+            "status": "approved", "mode": "photo_anchored", "source_likeness_sha256": "old",
+            "views": {"front": {"path": "old.png"}},
+        }}
+        bundle = {"bible": {"characters": [char]}}
+        with tempfile.TemporaryDirectory() as tmp, patch("storyboard.character_profiles.assets_dir", return_value=Path(tmp)):
+            self.assertFalse(_has_identity_reference(char))
+            self.assertEqual(_mapped_characters(bundle, "profile-test"), set())
+            self.assertEqual(_scope_checklist_to_active_cast(
+                [{"id": "v_like_MAYA"}, {"id": "v_likeness"}], bundle, ["maya"], "profile-test"
+            ), [])
+            char["profile"] = {"status": "pending_review", "views": {"front": {}, "profile": {}},
+                               "previous_approved": {"status": "approved", "mode": "script_to_face",
+                                                     "views": {"front": {"path": "missing.png"}}}}
+            self.assertEqual(identity_reference_count(char), 1)
+            self.assertEqual(identity_reference_count(char, "profile-test"), 0)
+
+    def test_gemini_profile_spec_and_default_image_provider(self) -> None:
+        env = {"SCRIPTBOX_OFFLINE": "0", "PREPRO_LLM_PROVIDER": "gemini", "GEMINI_API_KEY": "mock",
+               "OPENAI_API_KEY": "mock", "GEMINI_VERIFY_MODEL": "gemini-test", "PREPRO_DEFAULT_IMAGE_PROVIDER": "gemini"}
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.dict(os.environ, env),
+            patch("storyboard.character_profiles.assets_dir", return_value=Path(tmp)),
+            patch("storyboard.character_profiles.build_chat_client") as client,
+            patch("storyboard.character_profiles.record_call") as audit,
+            patch("storyboard.character_profiles.verify_profile_view", return_value=(True, {})),
+            patch("storyboard.image_providers.generate_with_fallback", return_value=(_png_bytes(), "gemini", [])) as image,
+        ):
+            create = client.return_value.chat.completions.create
+            create.return_value.choices[0].message.content = '{"summary": "Studio portrait"}'
+            _, result = generate_character_profile("profile-test", _sample_bundle(with_likeness=False), "char_maya", views=["front"])
+            client.assert_called_once_with("gemini")
+            self.assertEqual(create.call_args.kwargs["model"], "gemini-test")
+            self.assertEqual(audit.call_args.kwargs["provider"], "gemini")
+            self.assertEqual(result["profile"]["spec"]["summary"], "Studio portrait")
+            self.assertEqual(image.call_args.kwargs["preferred"], "gemini")
+
     def test_profile_audit_and_interleaved_project_edit(self) -> None:
         from concurrent.futures import ThreadPoolExecutor
         from storyboard.cost_audit import record_call
         from storyboard.prepro_store import read_bundle
-        from storyboard.routes import CharacterUpdateBody, api_prepro_character_update
+        from storyboard.motion_routes import SeedanceAssetsBody, api_seedance_assets
 
         pid = "profile-edit-01"
 
         def generate(*args, **kwargs):
             edit = pool.submit(
-                api_prepro_character_update,
-                CharacterUpdateBody(notes="Updated"),
+                api_seedance_assets,
+                SeedanceAssetsBody(face=["asset123"]),
                 project_id=pid,
                 character_id="char_maya",
             )
@@ -417,7 +478,7 @@ class CharacterProfileUnitTests(unittest.TestCase):
             self.assertEqual(response.status_code, 200, response.text)
             self.assertIn("character_profile_generation", response.json()["audit"]["by_operation"])
             character = read_bundle(pid)["bible"]["characters"][0]
-            self.assertEqual(character["notes"], "Updated")
+            self.assertEqual(character["seedance_assets"]["face"], ["asset123"])
             self.assertIn("front", character["profile"]["views"])
 
     def test_recast_during_generation_rejects_result_and_closes_audit(self) -> None:
@@ -428,7 +489,7 @@ class CharacterProfileUnitTests(unittest.TestCase):
 
         def recast(*args, **kwargs):
             latest = read_bundle(pid)
-            latest["bible"]["characters"][0]["likeness_actor"] = "New actor"
+            latest["bible"]["characters"][0][field] = "Changed " + field
             write_bundle(pid, latest)
             return _png_bytes(), "openai", []
 
@@ -439,14 +500,17 @@ class CharacterProfileUnitTests(unittest.TestCase):
             patch.dict(os.environ, {"SCRIPTBOX_OFFLINE": "1"}),
             patch("storyboard.image_providers.generate_with_fallback", side_effect=recast),
         ):
-            write_bundle(pid, _sample_bundle(with_likeness=False))
-            response = TestClient(app).post(
-                f"/api/prepro/character/profile/generate?project_id={pid}&character_id=char_maya",
-                json={"views": ["front"]},
-            )
-            self.assertEqual(response.status_code, 409, response.text)
-            self.assertNotIn("profile", read_bundle(pid)["bible"]["characters"][0])
-            self.assertEqual(latest_report(pid)["run"]["status"], "error")
+            for field in ("likeness_actor", "notes", "visual_desc"):
+                with self.subTest(field=field):
+                    write_bundle(pid, _sample_bundle(with_likeness=False))
+                    response = TestClient(app).post(
+                        f"/api/prepro/character/profile/generate?project_id={pid}&character_id=char_maya",
+                        json={"views": ["front"]},
+                    )
+                    self.assertEqual(response.status_code, 409, response.text)
+                    self.assertNotIn("profile", read_bundle(pid)["bible"]["characters"][0])
+                    self.assertEqual(latest_report(pid)["run"]["status"], "error")
+                    self.assertFalse(list(Path(tmp).rglob("*.png")))
 
     def test_offline_mode_and_api_routes(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -487,6 +551,11 @@ class CharacterProfileUnitTests(unittest.TestCase):
                     f"/api/prepro/character/profile/generate?project_id={pid}&character_id=char_maya",
                     json={"views": ["front"]},
                 ).json()["profile"]
+                from storyboard.prepro_store import assets_dir
+
+                root = assets_dir(pid)
+                self.assertFalse((root / payload["profile"]["views"]["front"]["path"]).exists())
+                self.assertTrue((root / payload["profile"]["views"]["profile"]["path"]).exists())
                 self.assertEqual(client.post(approve).status_code, 409)
                 stale = client.post(
                     approve + "&revision=" + payload["profile"]["revision"]
@@ -495,6 +564,16 @@ class CharacterProfileUnitTests(unittest.TestCase):
                 app_res = client.post(approve + "&revision=" + replacement["revision"])
                 self.assertEqual(app_res.status_code, 200, app_res.text)
                 self.assertEqual(app_res.json()["profile"]["status"], "approved")
+
+                new_set = client.post(
+                    f"/api/prepro/character/profile/generate?project_id={pid}&character_id=char_maya",
+                    json={"force": True},
+                ).json()["profile"]
+                old_path = root / replacement["views"]["front"]["path"]
+                self.assertTrue(old_path.exists())
+                self.assertEqual(client.post(approve + "&revision=" + new_set["revision"]).status_code, 200)
+                self.assertFalse(old_path.exists())
+                self.assertTrue((root / new_set["views"]["front"]["path"]).exists())
 
                 del_res = client.delete(
                     f"/api/prepro/character/profile?project_id={pid}&character_id=char_maya",

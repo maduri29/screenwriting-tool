@@ -323,16 +323,14 @@ def _prepare_checklist_for_shot(
     return rows
 
 
-def _character_has_identity_ref(character: dict[str, Any]) -> bool:
-    if character.get("likeness_paths"):
-        return True
-    from storyboard.character_profiles import approved_profile_record
+def _character_has_identity_ref(character: dict[str, Any], project_id: str | None = None) -> bool:
+    from storyboard.character_profiles import identity_reference_count
 
-    return bool((approved_profile_record(character) or {}).get("views"))
+    return identity_reference_count(character, project_id) > 0
 
 
 def _scope_checklist_to_active_cast(
-    checklist: list[dict[str, Any]], bundle: dict[str, Any], active_ids: list[str]
+    checklist: list[dict[str, Any]], bundle: dict[str, Any], active_ids: list[str], project_id: str | None = None,
 ) -> list[dict[str, Any]]:
     """Keep per-character checks only for the cast actually drawn in this beat.
 
@@ -345,7 +343,7 @@ def _scope_checklist_to_active_cast(
         str(c.get("id")): c for c in ((bundle.get("bible") or {}).get("characters") or []) if c.get("id")
     }
     active = set(active_ids)
-    with_photo = {cid for cid in active if _character_has_identity_ref(characters.get(cid) or {})}
+    with_photo = {cid for cid in active if _character_has_identity_ref(characters.get(cid) or {}, project_id)}
     by_like_id = {f"v_like_{_slug(c.get('name') or '')}": cid for cid, c in characters.items()}
     by_wardrobe_id = {f"v_wardrobe_{cid}": cid for cid in characters}
     kept = []
@@ -572,6 +570,7 @@ def _verified_adjacent_edit_anchor(
     shot: dict[str, Any],
     anchor_shot_id: str | None,
     active_character_ids: list[str],
+    project_id: str | None = None,
 ) -> dict[str, Any] | None:
     """Load an explicitly selected adjacent accepted still as a bounded edit anchor.
 
@@ -596,7 +595,7 @@ def _verified_adjacent_edit_anchor(
     if str(anchor.get("status") or "").lower() not in ("accepted", "complete"):
         raise ValueError("identity edit anchor must already be accepted")
 
-    mapped = _mapped_characters(bundle)
+    mapped = _mapped_characters(bundle, project_id)
     shared = sorted(
         set(active_character_ids)
         & set(resolve_active_character_ids(bundle, anchor))
@@ -830,11 +829,11 @@ def generation_call_plan(requested_attempts: int = 2) -> dict[str, Any]:
     }
 
 
-def _mapped_characters(bundle: dict[str, Any]) -> set[str]:
+def _mapped_characters(bundle: dict[str, Any], project_id: str | None = None) -> set[str]:
     return {
         str(character.get("id"))
         for character in ((bundle.get("bible") or {}).get("characters") or [])
-        if _character_has_identity_ref(character)
+        if _character_has_identity_ref(character, project_id)
     }
 
 
@@ -919,7 +918,7 @@ def generate_one_shot(
     entry = prompts.get(shot_id) or {}
     prompt = str(entry.get("prompt") or "")
     checklist = list(entry.get("checklist") or [])
-    mapped = _mapped_characters(bundle)
+    mapped = _mapped_characters(bundle, project_id)
     existing_ids = {str(item.get("id")) for item in checklist}
     checklist.extend(
         item
@@ -973,7 +972,7 @@ def generate_one_shot(
     active_ids = [
         str(cid) for cid in semantic_plan.get("active_character_ids") or [] if str(cid)
     ] or resolve_active_character_ids(bundle, shot)
-    checklist = _scope_checklist_to_active_cast(checklist, bundle, active_ids)
+    checklist = _scope_checklist_to_active_cast(checklist, bundle, active_ids, project_id)
     dump.input(active_character_ids=active_ids, checklist=checklist)
     base_reference_records = load_generation_reference_records(
         project_id, bundle, shot, semantic_plan=semantic_plan
@@ -1009,7 +1008,7 @@ def generate_one_shot(
             "identity-only reference mode requires fresh generation without a pixel edit source"
         )
     adjacent_identity_anchor = _verified_adjacent_edit_anchor(
-        root, bundle, shot, identity_anchor_shot_id, active_ids
+        root, bundle, shot, identity_anchor_shot_id, active_ids, project_id
     )
     adjacent_geography_anchor = _verified_adjacent_geography_edit_anchor(
         root, bundle, shot, geography_anchor_shot_id

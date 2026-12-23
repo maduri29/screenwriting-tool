@@ -1141,11 +1141,9 @@ def _aesthetic_clauses(
 
 
 def _has_identity_reference(character: dict[str, Any]) -> bool:
-    if character.get("likeness_paths"):
-        return True
-    from storyboard.character_profiles import approved_profile_record
+    from storyboard.character_profiles import identity_reference_count
 
-    return bool((approved_profile_record(character) or {}).get("views"))
+    return identity_reference_count(character) > 0
 
 
 def _current_grooming_lock(
@@ -1533,9 +1531,12 @@ def build_verify_checklist(
                 "notes": "",
             }
         )
+    from storyboard.character_profiles import identity_reference_count
+
     for c in characters:
         # Without a likeness photo or approved profile there is nothing to verify identity against.
-        if not _has_identity_reference(c):
+        ref_count = identity_reference_count(c)
+        if not ref_count:
             continue
         actor = c.get("likeness_actor") or c.get("actor_name") or ""
         crit = f"Likeness for {c.get('name')}"
@@ -1543,7 +1544,6 @@ def build_verify_checklist(
             crit += f" matches {actor}"
         if c.get("visual_desc"):
             crit += f": {c['visual_desc']}"
-        ref_count = len(c.get("likeness_paths") or []) or len(((c.get("profile") or {}).get("views") or {}))
         crit += f" (use {ref_count} ref image(s))"
         items.append(
             {

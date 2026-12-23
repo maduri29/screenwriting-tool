@@ -19,6 +19,7 @@ from typing import Any
 from storyboard.cost_audit import AuditPersistenceError, audit_scope, record_call
 from storyboard.generation_policy import atomic_bytes, sha256_bytes, utc_now
 from storyboard.offline_mode import offline_mode
+from storyboard.llm_client import build_chat_client, gemini_verifier_model, is_schema_bad_request, resolve_llm_provider
 from storyboard.prepro_store import assets_dir
 
 PROFILE_VIEWS = ("front", "three_quarter", "profile")
@@ -136,6 +137,22 @@ def _active_profile(project_id: str, character: dict[str, Any]) -> dict[str, Any
     return profile
 
 
+def identity_reference_count(character: dict[str, Any], project_id: str | None = None) -> int:
+    """Use the active approval, never the pending set, when compiling identity checks."""
+    paths = list(character.get("likeness_paths") or [])
+    if project_id:
+        if has_approved_profile(project_id, character):
+            return 1  # one angle is selected per shot
+        return len(source_likeness_digest(project_id, character)[0]) if paths else 0
+    # Draft compilation can run before a project directory is available.
+    if paths:
+        return len(paths)
+    profile = approved_profile_record(character)
+    if not profile or profile.get("mode") == "photo_anchored" or profile.get("source_likeness_paths"):
+        return 0
+    return sum(bool(isinstance(view, dict) and view.get("path")) for view in (profile.get("views") or {}).values())
+
+
 def has_approved_profile(project_id: str, character: dict[str, Any]) -> bool:
     """True when the character has an approved profile with at least one usable view."""
     return approved_profile_primary_path(project_id, character) is not None
@@ -237,8 +254,8 @@ def extract_character_profile_spec(
     fallback = _deterministic_profile_spec(character, mode)
     if offline_mode():
         return fallback
-    key = os.environ.get("OPENAI_API_KEY")
-    if not key:
+    provider = resolve_llm_provider()
+    if provider == "unavailable":
         return fallback
 
     model = (
@@ -246,6 +263,8 @@ def extract_character_profile_spec(
         or os.environ.get("OPENAI_LOOK_DESCRIBE_MODEL")
         or "gpt-4o-mini"
     ).strip() or "gpt-4o-mini"
+    if provider == "gemini":
+        model = gemini_verifier_model()
     name = _clean(character.get("name") or character.get("id"), 120)
     script_bits = [
         f"Character: {name}",
@@ -313,17 +332,22 @@ def extract_character_profile_spec(
         "has_source_image": bool(source_bytes),
     }
     try:
-        from openai import OpenAI
-
-        client = OpenAI(api_key=key)
-        resp = client.chat.completions.create(
-            model=model,
-            messages=[{"role": "user", "content": user_content}],
-            response_format=schema,
-            max_tokens=700,
-        )
+        client = build_chat_client(provider)
+        kwargs = {
+            "model": model,
+            "messages": [{"role": "user", "content": user_content}],
+            "response_format": schema,
+            "max_tokens": 700,
+        }
+        try:
+            resp = client.chat.completions.create(**kwargs)
+        except Exception as exc:
+            if provider != "gemini" or not is_schema_bad_request(exc):
+                raise
+            kwargs["response_format"] = {"type": "json_object"}
+            resp = client.chat.completions.create(**kwargs)
         record_call(
-            provider="openai",
+            provider=provider,
             endpoint="chat.completions",
             model=model,
             status="completed",
@@ -347,7 +371,7 @@ def extract_character_profile_spec(
         raise
     except Exception as exc:  # noqa: BLE001 - fall back to deterministic spec on model failure
         record_call(
-            provider="openai",
+            provider=provider,
             endpoint="chat.completions",
             model=model,
             status="error",
@@ -549,6 +573,7 @@ def generate_character_profile(
     views: list[str] | None = None,
     provider: str | None = None,
     force: bool = False,
+    staged_files: dict[str, bytes] | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Generate one or more canonical headshot views for a cast member."""
     from storyboard.image_providers import generate_with_fallback
@@ -642,7 +667,7 @@ def generate_character_profile(
             raw, used_provider, fallback_errors = generate_with_fallback(
                 prompt,
                 [item["bytes"] for item in anchors],
-                preferred=provider or "openai",
+                preferred=provider or (bundle.get("aesthetic") or {}).get("selected_image_model") or os.environ.get("PREPRO_DEFAULT_IMAGE_PROVIDER", "auto"),
                 project_id=project_id,
                 shot_id=f"profile-{character_id}-{view}",
                 allow_cursor=False,
@@ -682,8 +707,11 @@ def generate_character_profile(
         }
 
     # Publish immutable review files only after every provider call succeeds.
-    for rel, raw in staged.items():
-        atomic_bytes(root / rel, raw)
+    if staged_files is None:
+        for rel, raw in staged.items():
+            atomic_bytes(root / rel, raw)
+    else:
+        staged_files.update(staged)
 
     profile_record = {
         "schema_version": "character-profile-v1",
@@ -712,6 +740,30 @@ def generate_character_profile(
         "generated_views": generated_summary,
         "profile": profile_record,
     }
+
+
+def prune_profile_revisions(project_id: str, character: dict[str, Any]) -> None:
+    """Remove only generated portraits no longer referenced after a successful save."""
+    profile = character.get("profile") or {}
+    keep = {
+        entry.get("path")
+        for record in (profile, profile.get("previous_approved") or {})
+        for entry in (record.get("views") or {}).values()
+        if isinstance(entry, dict)
+    }
+    root = assets_dir(project_id)
+    directory = root / "profiles" / character["id"]
+    if not directory.is_dir() or directory.is_symlink() or directory.parent.is_symlink():
+        return
+    for revision in directory.iterdir():
+        if not re.fullmatch(r"[0-9a-f]{32}", revision.name) or revision.is_symlink() or not revision.is_dir():
+            continue
+        for view in PROFILE_VIEWS:
+            path = revision / f"{view}.png"
+            if path.relative_to(root).as_posix() not in keep:
+                path.unlink(missing_ok=True)
+        if not any(revision.iterdir()):
+            revision.rmdir()
 
 
 def approve_character_profile(

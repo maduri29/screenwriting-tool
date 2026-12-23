@@ -285,7 +285,10 @@ _VIDEO_GRADES.update({desc: preset for desc, preset in _SCENE_LIGHTING.values()}
 
 
 def video_grade_id(grade: str) -> str:
-    return _VIDEO_GRADES.get(grade, grade)
+    key = grade.strip().lower()
+    if key in _SCENE_LIGHTING:
+        return _SCENE_LIGHTING[key][1]
+    return _VIDEO_GRADES.get(key, key)
 
 
 def _scene_time(seq: dict[str, Any]) -> str:
@@ -872,6 +875,9 @@ def verify_sequence_continuity(project_id: str, sequence_id: str) -> dict[str, A
                     )
                 vision_status = "completed"
                 issues.extend(vision_findings)
+            except cost_audit.AuditPersistenceError:
+                vision_status = "error"
+                raise
             except Exception as exc:
                 vision_status = "error"
                 vision_error = cost_audit.redact_error(f"{type(exc).__name__}: {exc}")

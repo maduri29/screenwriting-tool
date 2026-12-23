@@ -146,6 +146,37 @@ class LedgerTests(unittest.TestCase):
                     pixels.append(image.getpixel((80, 45)))
             self.assertNotEqual(*pixels)
 
+    def test_explicit_lighting_keys_match_descriptions(self) -> None:
+        for label, (description, preset) in sc._SCENE_LIGHTING.items():
+            self.assertEqual(sc.video_grade_id(" " + label.upper() + " "), preset)
+            self.assertEqual(sc.video_grade_id(description), preset)
+            self.assertEqual(sc.video_grade_id(preset), preset)
+
+    def test_drawn_dialogue_suppresses_structured_captions(self) -> None:
+        from storyboard.routes import _animatic_dialogue
+
+        shot = {"id": "b", "dialogue": "Hello", "dialogue_turns": [{"speaker": "Maya", "text": "Hello"}]}
+        entry = {"items": [{"category": "dialogue_text", "pass": True}]}
+        bundle = {"verify": {"by_shot": {"b": entry}}}
+        self.assertEqual(_animatic_dialogue(bundle, shot), [])
+        entry["items"][0]["pass"] = False
+        self.assertEqual(_animatic_dialogue(bundle, shot), [("Maya", "Hello")])
+
+    def test_complex_action_and_dialogue_use_libass(self) -> None:
+        from storyboard.prepro_video import compose_frame
+
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch("storyboard.prepro_video._resolve_ffmpeg", return_value="ffmpeg"),
+            patch("storyboard.prepro_video._burn_caption_with_libass", return_value=True) as burn,
+        ):
+            source = Path(tmp) / "source.png"
+            Image.new("RGB", (100, 100)).save(source)
+            for action, text in (("Waves", "नमस्ते"), ("تبتسم", "Hello")):
+                compose_frame(source, [], Path(tmp) / "out.jpg", action_text=action, dialogue_turns=[("Maya", text)])
+                self.assertEqual(burn.call_args.args[1], [action, f"Maya: {text}"])
+            self.assertEqual(burn.call_count, 2)
+
     def test_recompute_preserves_manual_continuity(self) -> None:
         from storyboard.prepro_store import merge_preserve_manual
 
@@ -329,6 +360,28 @@ class ContactSheetTests(_TempProject):
         sheet = sc.build_sequence_contact_sheet(PROJECT, "s1", out_path=target)
         self.assertTrue(target.is_file())
         self.assertEqual(sheet["contact_sheet_path"], str(target))
+
+    def test_unknown_sequence_rejected_before_creating_sheet(self):
+        from fastapi import HTTPException
+        from storyboard.routes import api_prepro_continuity_verify, ContinuityVerifyBody
+
+        self._seed()
+        with self.assertRaises(HTTPException) as error:
+            api_prepro_continuity_verify(ContinuityVerifyBody(sequence_id="unknown"), project_id=PROJECT)
+        self.assertEqual(error.exception.status_code, 404)
+        self.assertFalse((self.assets / "continuity" / "unknown_contact.jpg").exists())
+
+    def test_audit_persistence_failure_propagates(self):
+        self._seed()
+        with (
+            patch.object(sc, "offline_mode", return_value=False),
+            patch.object(sc, "resolve_llm_provider", return_value="gemini"),
+            patch.object(sc, "_vision_audit_contact_sheet", side_effect=sc.cost_audit.AuditPersistenceError("disk full")),
+            patch.object(sc.cost_audit, "finish_run") as finish,
+            self.assertRaises(sc.cost_audit.AuditPersistenceError),
+        ):
+            sc.verify_sequence_continuity(PROJECT, "s1")
+        self.assertEqual(finish.call_args.args[-1], "error")
 
     def test_vision_audit_success_and_error(self):
         from types import SimpleNamespace

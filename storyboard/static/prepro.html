@@ -1991,7 +1991,7 @@
       card.querySelector('.btn-profile-generate')?.addEventListener('click', (e) => {
         const btn = e.currentTarget;
         runProfile('Generating character profile', btn, () =>
-          postJson(withPid('/api/prepro/character/profile/generate') + q, { mode: 'auto', force: true })
+          postJson(withPid('/api/prepro/character/profile/generate') + q, { mode: 'auto', provider: DATA.selected_image_model || undefined, force: true })
         );
       });
       card.querySelectorAll('.btn-profile-regen-view').forEach((btn) => {
@@ -1999,7 +1999,7 @@
           const view = btn.dataset.view;
           if (!view) return;
           runProfile(`Generating ${view} profile view`, btn, () =>
-            postJson(withPid('/api/prepro/character/profile/generate') + q, { mode: 'auto', views: [view] })
+            postJson(withPid('/api/prepro/character/profile/generate') + q, { mode: 'auto', provider: DATA.selected_image_model || undefined, views: [view] })
           );
         });
       });

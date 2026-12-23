@@ -438,15 +438,16 @@ def compose_frame(
         canvas.save(out_path, format="JPEG", quality=92)
         return out_path
 
-    # Complex Indic script fallback via libass (legacy plain script_lines only)
-    combined_for_shaping = " ".join(clean_lines)
-    if not clean_turns and not clean_action and _needs_complex_shaping(combined_for_shaping) and _resolve_ffmpeg():
+    caption_lines = [f"{speaker}: {text}" if speaker else text for speaker, text in clean_turns] or clean_lines
+    if clean_action and caption_lines[:1] != [clean_action]:
+        caption_lines = [clean_action, *caption_lines]
+    if _needs_complex_shaping(" ".join(caption_lines)) and _resolve_ffmpeg():
         with tempfile.TemporaryDirectory() as tmp:
             bg_path = Path(tmp) / "bg.jpg"
             canvas.save(bg_path, format="JPEG", quality=92)
             if _burn_caption_with_libass(
                 bg_path,
-                clean_lines,
+                caption_lines,
                 out_path,
                 width=width,
                 height=height,

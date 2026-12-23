@@ -590,6 +590,9 @@ def _save_likeness_image(project_id: str, character_id: str, raw: bytes) -> dict
         raise HTTPException(status_code=404, detail="Character not found.")
     bible["characters"] = chars
     bundle["bible"] = bible
+    from storyboard.prepro_compute import rebuild_all_prompts
+
+    bundle = rebuild_all_prompts(bundle)
     write_bundle(pid, bundle)
     payload = _ui_payload(pid, read_bundle(pid))
     character = next(c for c in payload["characters"] if c["id"] == character_id)
@@ -613,7 +616,7 @@ def api_prepro_character_likeness_upload(
     content_type = (file.content_type or "").lower()
     if not content_type.startswith("image/"):
         raise HTTPException(status_code=400, detail="Upload must be an image.")
-    raw = file.file.read()
+    raw = file.file.read(12 * 1024 * 1024 + 1)
     return _save_likeness_image(pid, character_id, raw)
 
 
@@ -696,6 +699,9 @@ def api_prepro_character_likeness_delete(
         raise HTTPException(status_code=404, detail="Character not found.")
     bible["characters"] = chars
     bundle["bible"] = bible
+    from storyboard.prepro_compute import rebuild_all_prompts
+
+    bundle = rebuild_all_prompts(bundle)
     write_bundle(pid, bundle)
     if full.is_relative_to(root) and full.is_file():
         full.unlink()
@@ -722,7 +728,9 @@ def api_prepro_character_profile_generate(
     character_id: str = Query(..., min_length=1, max_length=128),
 ) -> dict[str, Any]:
     pid = _require_project_id(project_id)
-    from storyboard.character_profiles import generate_character_profile, is_profile_stale
+    from storyboard.character_profiles import generate_character_profile, is_profile_stale, prune_profile_revisions
+    from storyboard.generation_policy import atomic_bytes
+    from storyboard.prepro_store import assets_dir
     from storyboard.cost_audit import audit_scope, build_report, finish_run, start_run
     from storyboard.image_providers import ImageProviderError
     from storyboard.prepro_store import SAFE_NAME, read_bundle, write_bundle
@@ -733,6 +741,7 @@ def api_prepro_character_profile_generate(
     try:
         with project_write_lock(pid):
             snapshot = read_bundle(pid)
+        staged_files = {}
         with audit_scope(project_id=pid, run_id=run_id):
             _, result = generate_character_profile(
                 pid,
@@ -742,6 +751,7 @@ def api_prepro_character_profile_generate(
                 views=body.views,
                 provider=body.provider,
                 force=body.force,
+                staged_files=staged_files,
             )
         # Keep unrelated edits made while the provider was running.
         with project_write_lock(pid):
@@ -750,14 +760,17 @@ def api_prepro_character_profile_generate(
             if character is None:
                 raise KeyError("Character removed during generation")
             original = next(row for row in snapshot["bible"]["characters"] if row["id"] == character_id)
-            identity_changed = any(
-                original.get(key) != character.get(key)
-                for key in ("name", "likeness_actor", "actor_name", "profile")
-            )
+            identity_fields = ["name", "likeness_actor", "actor_name", "profile"]
+            if result["mode"] == "script_to_face":
+                identity_fields.extend(("visual_desc", "script_desc", "notes"))
+            identity_changed = any(original.get(key) != character.get(key) for key in identity_fields)
             if identity_changed or is_profile_stale(pid, {**character, "profile": result["profile"]}):
                 raise HTTPException(status_code=409, detail="Character identity changed during generation. Refresh and regenerate.")
+            for rel, raw in staged_files.items():
+                atomic_bytes(assets_dir(pid) / rel, raw)
             character["profile"] = result["profile"]
             write_bundle(pid, latest)
+            prune_profile_revisions(pid, character)
         finish_run(pid, run_id, "completed")
     except KeyError as exc:
         finish_run(pid, run_id, "error")
@@ -792,7 +805,7 @@ def api_prepro_character_profile_approve(
     revision: str = "",
 ) -> dict[str, Any]:
     pid = _require_project_id(project_id)
-    from storyboard.character_profiles import approve_character_profile
+    from storyboard.character_profiles import approve_character_profile, prune_profile_revisions
     from storyboard.prepro_compute import rebuild_all_prompts
     from storyboard.prepro_store import SAFE_NAME, read_bundle, write_bundle
 
@@ -813,6 +826,7 @@ def api_prepro_character_profile_approve(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     bundle = rebuild_all_prompts(bundle)
     write_bundle(pid, bundle)
+    prune_profile_revisions(pid, {**character, "profile": result["profile"]})
     payload = _ui_payload(pid, read_bundle(pid))
     character = next((c for c in payload["characters"] if c["id"] == character_id), None)
     return {
@@ -1575,9 +1589,11 @@ def api_prepro_continuity_verify(
     from storyboard.prepro_store import read_bundle
     from storyboard.scene_continuity import verify_sequence_continuity
 
-    if body.sequence_id:
-        return verify_sequence_continuity(pid, body.sequence_id)
     seqs = (read_bundle(pid).get("sequences") or {}).get("sequences") or []
+    if body.sequence_id:
+        if not any(seq.get("id") == body.sequence_id for seq in seqs):
+            raise HTTPException(status_code=404, detail="Sequence not found.")
+        return verify_sequence_continuity(pid, body.sequence_id)
     results = [verify_sequence_continuity(pid, str(s.get("id"))) for s in seqs if s.get("id")]
     return {"ok": all(r.get("ok", True) for r in results), "sequences": results}
 
@@ -1986,7 +2002,7 @@ def api_prepro_look_upload(
     from storyboard.prepro_store import SAFE_NAME, assets_dir, read_bundle, write_bundle
     from storyboard.youtube_look_refs import refresh_look_details
 
-    raw = file.file.read()
+    raw = file.file.read(12 * 1024 * 1024 + 1)
     if len(raw) < 32 or len(raw) > 12 * 1024 * 1024:
         raise HTTPException(status_code=400, detail="Image too small or too large.")
     name = (file.filename or "look.jpg").rsplit("/", 1)[-1]
@@ -2094,7 +2110,7 @@ def api_prepro_bootstrap(
     name = (file.filename or "").lower()
     if not name.endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Please upload a .pdf file.")
-    data = file.file.read()
+    data = file.file.read(MAX_IMPORT_PDF_BYTES + 1)
     if len(data) > MAX_IMPORT_PDF_BYTES:
         raise HTTPException(
             status_code=400,
@@ -2160,6 +2176,33 @@ def api_prepro_bootstrap(
     return payload
 
 
+def _animatic_dialogue(bundle: dict[str, Any], shot: dict[str, Any]) -> list[tuple[str, str]]:
+    from storyboard.generation_policy import still_has_drawn_dialogue
+
+    entry = (((bundle.get("verify") or {}).get("by_shot") or {}).get(shot["id"]) or {})
+    attempts = entry.get("attempts") or []
+    items = (attempts[-1].get("items") if attempts and entry.get("accepted") is not False else None)
+    items = items or entry.get("items") or entry.get("checklist") or []
+    if still_has_drawn_dialogue(bundle, shot) and any(
+        item.get("category") in ("dialogue_text", "text") and item.get("pass") is True for item in items
+    ):
+        return []
+
+    turns = []
+    for item in shot.get("dialogue_turns") or []:
+        if isinstance(item, dict):
+            speaker, text = item.get("speaker"), item.get("text")
+        elif isinstance(item, (list, tuple)) and len(item) >= 2:
+            speaker, text = item[:2]
+        else:
+            continue
+        if str(text or "").strip():
+            turns.append((str(speaker or "").strip(), str(text).strip()))
+    if not turns and str(shot.get("dialogue") or "").strip():
+        turns.append((str(shot.get("speaker") or "").strip(), shot["dialogue"].strip()))
+    return turns
+
+
 @router.post("/api/prepro/assemble")
 def api_prepro_assemble(
     project_id: str = Query(..., min_length=8, max_length=64),
@@ -2167,7 +2210,6 @@ def api_prepro_assemble(
 ) -> dict[str, Any]:
     pid = _require_project_id(project_id)
     sequence_id = body.sequence_id or None
-    from storyboard.generation_policy import still_has_drawn_dialogue
     from storyboard.image_providers import is_stub_image_path
     from storyboard.prepro_store import assets_dir, list_project_assets, read_bundle
     from storyboard.prepro_video import compose_frame, compose_title_card, stitch_frames
@@ -2304,36 +2346,8 @@ def api_prepro_assemble(
         header_text = "  ·  ".join(header_parts)
         action_text = "" if body.caption_mode == "silent" else str(shot.get("action") or "").strip()
 
-        raw_turns = shot.get("dialogue_turns")
-        turns: list[tuple[str, str]] = []
-        if body.caption_mode != "silent" and isinstance(raw_turns, list) and raw_turns:
-            for item in raw_turns:
-                if isinstance(item, dict) and str(item.get("text") or "").strip():
-                    turns.append((str(item.get("speaker") or "").strip(), str(item["text"]).strip()))
-                elif isinstance(item, (list, tuple)) and len(item) >= 2 and str(item[1]).strip():
-                    turns.append((str(item[0] or "").strip(), str(item[1]).strip()))
-
-        lines: list[str] = []
-        if body.caption_mode == "silent":
-            lines = []
-            turns = []
-        elif not turns and shot.get("dialogue"):
-            verify_items = (((bundle.get("verify") or {}).get("by_shot") or {}).get(shot["id"]) or {}).get("items") or []
-            lower_third_ok = still_has_drawn_dialogue(bundle, shot) and any(
-                str(item.get("category") or "") in ("dialogue_text", "text") and item.get("pass") is True
-                for item in verify_items
-            )
-            if not lower_third_ok:
-                spk = str(shot.get("speaker") or "").strip()
-                dlg = str(shot.get("dialogue") or "").strip()
-                if spk:
-                    lines.append(spk)
-                lines.append(dlg)
-                # Only treat plain English dialogue as structured turn when no Indic shaping needed.
-                if not any(0x0600 <= ord(ch) <= 0x0EFF for ch in f"{spk} {dlg}"):
-                    turns = [(spk, dlg)]
-        elif body.caption_mode != "silent" and not turns and action_text:
-            lines.append(action_text)
+        turns = _animatic_dialogue(bundle, shot) if body.caption_mode != "silent" else []
+        lines = [action_text] if action_text and not turns else []
 
         base_dur = float(shot.get("duration_s") or 3.5)
         if len(turns) > 2:
